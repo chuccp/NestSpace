@@ -12,6 +12,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
 
 class SummaryCompressorTest {
     @Test
@@ -98,7 +99,116 @@ class SummaryCompressorTest {
         assertEquals(0, calls)
     }
 
-    private fun session() = AgentSessionRecord(
+    @Test
+    fun previousSummaryCountsTowardCompressionWatermark() = runBlocking {
+        var calls = 0
+        val compressor = SummaryCompressor(
+            AgentChatService {
+                calls++
+                AgentChatResponse(listOf(AgentChatBlock.Text("merged summary")))
+            }
+        )
+        val candidate = compressor.compress(
+            SummaryCompressionInput(
+                session = session(watermark = 0),
+                previousSummary = AgentChatMessage(
+                    AgentChatRole.USER,
+                    listOf(AgentChatBlock.Text("旧".repeat(600)))
+                ),
+                messages = listOf(
+                    stored(0, AgentChatRole.USER, "first"),
+                    stored(1, AgentChatRole.ASSISTANT, "second")
+                ),
+                systemPrompt = "system",
+                tools = emptyList(),
+                maxOutputTokens = 20,
+                contextBudgetTokens = 500,
+                model = "test"
+            )
+        )
+
+        assertNotNull(candidate)
+        assertEquals(1, calls)
+        assertTrue(candidate!!.sourceTokens > 500)
+    }
+
+    @Test
+    fun keepsToolUseAndToolResultOnTheSameSideOfBoundary() = runBlocking {
+        val compressor = SummaryCompressor(
+            AgentChatService {
+                AgentChatResponse(listOf(AgentChatBlock.Text("tool summary")))
+            }
+        )
+        val messages = listOf(
+            stored(0, AgentChatRole.USER, "before"),
+            StoredAgentMessage(
+                id = 1,
+                sessionId = "session-1",
+                start = 1,
+                offset = 1,
+                message = AgentChatMessage(
+                    AgentChatRole.ASSISTANT,
+                    listOf(
+                        AgentChatBlock.ToolUse(
+                            "call-1",
+                            "test_tool",
+                            JSONObject()
+                        )
+                    )
+                ),
+                commandId = null,
+                createdAt = 1
+            ),
+            StoredAgentMessage(
+                id = 2,
+                sessionId = "session-1",
+                start = 2,
+                offset = 1,
+                message = AgentChatMessage(
+                    AgentChatRole.USER,
+                    listOf(AgentChatBlock.ToolResult("call-1", "result", false))
+                ),
+                commandId = null,
+                createdAt = 1
+            ),
+            stored(3, AgentChatRole.ASSISTANT, "after")
+        )
+
+        val candidate = compressor.compress(
+            SummaryCompressionInput(
+                session = session(watermark = 2_000),
+                previousSummary = null,
+                messages = messages,
+                systemPrompt = "system",
+                tools = emptyList(),
+                maxOutputTokens = 20,
+                contextBudgetTokens = 400,
+                model = "test"
+            )
+        )
+
+        assertNotNull(candidate)
+        assertTrue(candidate!!.start >= 3)
+    }
+
+    private fun stored(
+        start: Long,
+        role: AgentChatRole,
+        text: String
+    ) = StoredAgentMessage(
+        id = start,
+        sessionId = "session-1",
+        start = start,
+        offset = 1,
+        message = AgentChatMessage(
+            role,
+            listOf(AgentChatBlock.Text(text))
+        ),
+        commandId = null,
+        createdAt = 1
+    )
+
+    private fun session(watermark: Int = 500) = AgentSessionRecord(
         sessionId = "session-1",
         agentKey = "main",
         kind = AgentSessionKind.MAIN,
@@ -118,7 +228,7 @@ class SummaryCompressorTest {
             start = 0,
             sourceTokens = null,
             resultTokens = null,
-            watermark = 500,
+            watermark = watermark,
             model = null,
             provider = null,
             version = 0,

@@ -52,8 +52,10 @@ class SummaryCompressor(
             input.maxOutputTokens.coerceAtLeast(1),
             SUMMARY_MAX_OUTPUT_TOKENS
         )
+        val currentMessages = listOfNotNull(input.previousSummary) +
+            input.messages.map { it.message }
         val currentTokens = fixedTokens +
-            TokenEstimator.estimateMessages(input.messages.map { it.message })
+            TokenEstimator.estimateMessages(currentMessages)
         val triggerTokens = maxOf(
             input.session.compression.watermark,
             currentTokens
