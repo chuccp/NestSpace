@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.coke.nestspace.R
 import com.coke.nestspace.core.i18n.AppLanguage
 import com.coke.nestspace.data.AppShortcut
@@ -233,6 +235,7 @@ internal fun LauncherDock(
     entries: List<LauncherEntry>,
     onWallpaper: Boolean,
     showUpdateBadge: Boolean = false,
+    showAgentRunningBadge: Boolean = false,
     onLaunch: (LauncherEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -262,7 +265,9 @@ internal fun LauncherDock(
                     entry = entry,
                     modifier = Modifier.size(50.dp),
                     showUpdateBadge = showUpdateBadge &&
-                        entry.kind == LauncherKind.SPACES
+                        entry.kind == LauncherKind.SPACES,
+                    showAgentRunningBadge = showAgentRunningBadge &&
+                        entry.kind == LauncherKind.AGENT
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -282,9 +287,21 @@ internal fun LauncherDock(
 internal fun AppGlyph(
     entry: LauncherEntry,
     modifier: Modifier = Modifier,
-    showUpdateBadge: Boolean = false
+    showUpdateBadge: Boolean = false,
+    showAgentRunningBadge: Boolean = false
 ) {
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = if (showAgentRunningBadge) {
+                AppLanguage.tr(
+                    "AI 助手，主 Agent 正在运行",
+                    "AI assistant, main agent is running"
+                )
+            } else {
+                entry.label
+            }
+        }
+    ) {
         if (entry.kind == LauncherKind.AGENT) {
             // White rounded tile like the other launcher icons, with the
             // assistant portrait cut out on a transparent background.
@@ -358,6 +375,21 @@ internal fun AppGlyph(
         }
 
         if (showUpdateBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(14.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(9.dp)
+                        .background(MaterialTheme.colorScheme.error, CircleShape)
+                )
+            }
+        }
+        if (showAgentRunningBadge) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)

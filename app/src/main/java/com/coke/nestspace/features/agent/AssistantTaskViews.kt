@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material3.Icon
@@ -23,7 +25,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +42,8 @@ import com.coke.nestspace.agent.AssistantTaskPrimaryAction
 import com.coke.nestspace.agent.AssistantTaskUiState
 import com.coke.nestspace.agent.assistantTaskGoalForDisplay
 import com.coke.nestspace.AppGraph
+import com.coke.nestspace.agent.session.AgentSessionHost
+import com.coke.nestspace.data.AgentMessage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -46,9 +54,13 @@ internal fun AssistantTaskDialog(
     onOpenHistory: () -> Unit
 ) {
     val context = LocalContext.current
-    val activeTasks = tasks.filter { it.uiState != AssistantTaskUiState.WAITING }
+    val activeTasks = tasks.filter {
+        it.uiState != AssistantTaskUiState.WAITING &&
+            it.uiState != AssistantTaskUiState.FINISHED
+    }
     val waitingTasks = tasks.filter { it.uiState == AssistantTaskUiState.WAITING }
         .sortedBy { it.queuePosition }
+    val finishedTasks = tasks.filter { it.uiState == AssistantTaskUiState.FINISHED }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
@@ -122,6 +134,16 @@ internal fun AssistantTaskDialog(
                             )
                         }
                         items(waitingTasks, key = { it.id }) { task ->
+                            AssistantTaskPopupCard(task, onOpenHistory)
+                        }
+                    }
+                    if (finishedTasks.isNotEmpty()) {
+                        item(key = "finished-title") {
+                            TaskSectionTitle(
+                                AppLanguage.tr("最近完成", "Recently finished")
+                            )
+                        }
+                        items(finishedTasks, key = { it.id }) { task ->
                             AssistantTaskPopupCard(task, onOpenHistory)
                         }
                     }
@@ -207,6 +229,29 @@ internal fun AssistantTaskPopupCard(
     onOpenHistory: () -> Unit
 ) {
     val context = LocalContext.current
+    var expanded by remember(task.id) { mutableStateOf(false) }
+    var persistedDetails by remember(task.id) {
+        mutableStateOf<List<AgentMessage>>(emptyList())
+    }
+    var loadingDetails by remember(task.id) { mutableStateOf(false) }
+    LaunchedEffect(
+        expanded,
+        task.sessionId,
+        task.execution.size,
+        task.uiState
+    ) {
+        if (!expanded || task.execution.isNotEmpty()) {
+            loadingDetails = false
+            return@LaunchedEffect
+        }
+        loadingDetails = true
+        persistedDetails = AgentSessionHost.loadTaskMessages(
+            taskId = task.id,
+            sessionId = task.sessionId
+        )
+        loadingDetails = false
+    }
+    val details = task.execution.ifEmpty { persistedDetails }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
@@ -245,6 +290,25 @@ internal fun AssistantTaskPopupCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    modifier = Modifier.padding(start = 4.dp)
+                ) {
+                    Text(
+                        if (expanded) {
+                            AppLanguage.tr("收起", "Collapse")
+                        } else {
+                            AppLanguage.tr("详情", "Details")
+                        }
+                    )
+                }
+            }
+            if (expanded) {
+                TaskExecutionDetail(
+                    task = task,
+                    details = details,
+                    loading = loadingDetails
+                )
             }
             if (task.primaryAction != AssistantTaskPrimaryAction.NONE || task.canCancel) {
                 Row(
@@ -294,3 +358,99 @@ internal fun AssistantTaskPopupCard(
         }
     }
 }
+
+@Composable
+private fun TaskExecutionDetail(
+    task: AssistantTaskCoordinator.TaskView,
+    details: List<AgentMessage>,
+    loading: Boolean
+) {
+    val scrollState = rememberScrollState()
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 260.dp)
+                .verticalScroll(scrollState)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                AppLanguage.tr("详细执行过程", "Execution details"),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            task.progress.takeIf(String::isNotBlank)?.let { progress ->
+                Text(
+                    AppLanguage.tr("当前进度：$progress", "Current progress: $progress"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            when {
+                loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        AppLanguage.tr("正在读取执行记录…", "Loading execution history…"),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                details.isEmpty() -> Text(
+                    AppLanguage.tr("暂时还没有执行记录。", "No execution records yet."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                else -> details.forEachIndexed { index, message ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            taskDetailRoleLabel(message.role, index + 1),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (message.role == AgentMessage.Role.ERROR) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                        Text(
+                            message.text.take(4_000),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+            task.result?.takeIf(String::isNotBlank)?.let { result ->
+                Text(
+                    AppLanguage.tr("最终结果：", "Final result:"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(result.take(8_000), style = MaterialTheme.typography.bodySmall)
+            }
+            task.error?.takeIf(String::isNotBlank)?.let { error ->
+                Text(
+                    AppLanguage.tr("错误：$error", "Error: $error"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
+private fun taskDetailRoleLabel(role: AgentMessage.Role, index: Int): String =
+    when (role) {
+        AgentMessage.Role.USER -> AppLanguage.tr("$index · 用户", "$index · User")
+        AgentMessage.Role.AGENT -> AppLanguage.tr("$index · 助手", "$index · Assistant")
+        AgentMessage.Role.TOOL -> AppLanguage.tr("$index · 工具", "$index · Tool")
+        AgentMessage.Role.ERROR -> AppLanguage.tr("$index · 错误", "$index · Error")
+    }

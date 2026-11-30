@@ -22,7 +22,6 @@ class AgentConfigDocumentTest {
             ),
             runtime = AgentConfigDocument.Runtime(
                 maxToolRounds = 4,
-                contextBudgetTokens = 16_000,
                 maxParallelTools = 2,
                 runTimeoutMillis = 30_000
             ),

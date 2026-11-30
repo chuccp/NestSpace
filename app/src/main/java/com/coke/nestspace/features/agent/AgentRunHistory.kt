@@ -1,25 +1,40 @@
 package com.coke.nestspace.features.agent
 
-import com.coke.nestspace.core.i18n.AppLanguage
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,30 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.coke.nestspace.agent.RunSummary
+import com.coke.nestspace.agent.session.AgentSessionHost
+import com.coke.nestspace.agent.session.AgentSessionRecord
+import com.coke.nestspace.agent.session.AgentSessionState
+import com.coke.nestspace.core.i18n.AppLanguage
 import com.coke.nestspace.core.time.formatShortDateTime
-import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import com.coke.nestspace.agent.RunEvent
-import com.coke.nestspace.agent.RunRecordStore
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 @Composable
 internal fun LastRunCard(
@@ -99,7 +97,7 @@ internal fun LastRunCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
             }
@@ -114,21 +112,22 @@ internal fun LastRunCard(
         }
     }
 }
+
 @Composable
 internal fun RunHistoryScreen(
-    context: Context,
     busy: Boolean,
-    onRestore: (RunSummary, List<RunEvent>) -> Unit
+    onPreview: (String) -> Unit,
+    onRestore: (String) -> Unit
 ) {
-    var runs by remember { mutableStateOf<List<RunSummary>>(emptyList()) }
+    val sessions by AgentSessionHost.sessions.collectAsState()
+    val active by AgentSessionHost.activeMainState.collectAsState()
     var loading by remember { mutableStateOf(true) }
-    var refreshKey by remember { mutableIntStateOf(0) }
-    var pendingDelete by remember { mutableStateOf<RunSummary?>(null) }
+    var pendingDelete by remember { mutableStateOf<AgentSessionRecord?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(refreshKey) {
+    LaunchedEffect(Unit) {
         loading = true
-        runs = withContext(Dispatchers.IO) { RunRecordStore.recent(context, 30) }
+        AgentSessionHost.refreshSessions()
         loading = false
     }
 
@@ -140,8 +139,8 @@ internal fun RunHistoryScreen(
         item {
             Text(
                 AppLanguage.tr(
-                    "选择一条记录，可以恢复到当前对话或删除。",
-                    "Choose a run to restore it into the current conversation or delete it."
+                    "选择一段主 Agent 会话，可以恢复为当前会话或删除。",
+                    "Choose a main-agent session to restore or delete."
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -159,40 +158,36 @@ internal fun RunHistoryScreen(
                     )
                 }
             }
-            runs.isEmpty() -> item {
+            sessions.isEmpty() -> item {
                 Text(
-                    AppLanguage.tr("还没有运行记录。", "No runs yet."),
+                    AppLanguage.tr("还没有历史会话。", "No session history yet."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            else -> items(runs, key = { it.id }) { run ->
-                HistoryRunCard(
-                    run = run,
-                    restoreEnabled = !busy,
-                    onRestore = {
-                        scope.launch {
-                            val events = withContext(Dispatchers.IO) {
-                                RunRecordStore.events(context, run.id)
-                            }
-                            onRestore(run, events)
-                        }
-                    },
-                    onDelete = { pendingDelete = run }
+            else -> items(sessions, key = { it.sessionId }) { session ->
+                SessionHistoryCard(
+                    session = session,
+                    isActive = active?.sessionId == session.sessionId,
+                    restoreEnabled = !busy && active?.sessionId != session.sessionId,
+                    deleteEnabled = !(busy && active?.sessionId == session.sessionId),
+                    onPreview = { onPreview(session.sessionId) },
+                    onRestore = { onRestore(session.sessionId) },
+                    onDelete = { pendingDelete = session }
                 )
             }
         }
     }
 
-    pendingDelete?.let { run ->
+    pendingDelete?.let { session ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text(AppLanguage.tr("删除这条历史？", "Delete this run?")) },
+            title = { Text(AppLanguage.tr("删除这段会话？", "Delete this session?")) },
             text = {
                 Text(
                     AppLanguage.tr(
-                        "将永久删除“${run.command.take(80)}”及其运行详情。",
-                        "This permanently deletes \"${run.command.take(80)}\" and its run details."
+                        "将永久删除“${session.title.take(80)}”及其全部消息。",
+                        "This permanently deletes \"${session.title.take(80)}\" and all messages."
                     )
                 )
             },
@@ -201,10 +196,7 @@ internal fun RunHistoryScreen(
                     onClick = {
                         pendingDelete = null
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                RunRecordStore.delete(context, run.id)
-                            }
-                            refreshKey++
+                            AgentSessionHost.deleteSession(session.sessionId)
                         }
                     }
                 ) {
@@ -224,9 +216,12 @@ internal fun RunHistoryScreen(
 }
 
 @Composable
-private fun HistoryRunCard(
-    run: RunSummary,
+private fun SessionHistoryCard(
+    session: AgentSessionRecord,
+    isActive: Boolean,
     restoreEnabled: Boolean,
+    deleteEnabled: Boolean,
+    onPreview: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -241,7 +236,7 @@ private fun HistoryRunCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    run.command,
+                    session.title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
@@ -250,48 +245,49 @@ private fun HistoryRunCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    runStatusLabel(run.status),
+                    if (isActive) {
+                        AppLanguage.tr("当前主 Agent", "Current main agent")
+                    } else {
+                        sessionStateLabel(session.state)
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             Text(
-                "${formatRunTime(run.startedAt)} · " +
-                    formatRunDuration(run.durationMs) + " · " +
-                    AppLanguage.tr("${run.eventCount} 条记录", "${run.eventCount} events"),
+                "${formatShortDateTime(session.updatedAt)} · ${session.sessionId.take(8)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (run.summary.isNotBlank()) {
-                Text(
-                    run.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onDelete) {
+                TextButton(onClick = onDelete, enabled = deleteEnabled) {
                     Text(
                         AppLanguage.tr("删除", "Delete"),
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                Spacer(Modifier.width(4.dp))
-                Button(onClick = onRestore, enabled = restoreEnabled) {
-                    Text(AppLanguage.tr("恢复", "Restore"))
+                TextButton(onClick = onPreview) {
+                    Text(AppLanguage.tr("查看", "View"))
                 }
             }
-            if (!restoreEnabled) {
+            if (!isActive) {
+                Button(
+                    onClick = onRestore,
+                    enabled = restoreEnabled,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(AppLanguage.tr("恢复为主 Agent", "Restore as main"))
+                }
+            }
+            if (!restoreEnabled && !isActive) {
                 Text(
                     AppLanguage.tr(
-                        "当前任务结束后才能恢复历史。",
-                        "Finish the current task before restoring a run."
+                        "当前任务结束后才能恢复。",
+                        "Finish the current task before restoring."
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -301,17 +297,25 @@ private fun HistoryRunCard(
     }
 }
 
-private fun runStatusLabel(status: String): String = when (status) {
-    RunRecordStore.STATUS_DONE -> AppLanguage.tr("已完成", "Done")
-    RunRecordStore.STATUS_STOPPED -> AppLanguage.tr("已停止", "Stopped")
-    RunRecordStore.STATUS_ERROR -> AppLanguage.tr("失败", "Failed")
-    RunRecordStore.STATUS_INTERRUPTED -> AppLanguage.tr("中断", "Interrupted")
-    RunRecordStore.STATUS_RUNNING -> AppLanguage.tr("进行中", "Running")
-    else -> status
+private fun sessionStateLabel(state: AgentSessionState): String = when (state) {
+    AgentSessionState.IDLE -> AppLanguage.tr("空闲", "Idle")
+    AgentSessionState.QUEUED -> AppLanguage.tr("等待中", "Queued")
+    AgentSessionState.RUNNING -> AppLanguage.tr("进行中", "Running")
+    AgentSessionState.WAITING_FOR_USER -> AppLanguage.tr("等待用户", "Waiting")
+    AgentSessionState.STOPPING -> AppLanguage.tr("停止中", "Stopping")
+    AgentSessionState.FAILED -> AppLanguage.tr("失败", "Failed")
+    AgentSessionState.CANCELLED -> AppLanguage.tr("已停止", "Stopped")
+    AgentSessionState.INTERRUPTED -> AppLanguage.tr("已中断", "Interrupted")
 }
 
-private fun formatRunTime(at: Long): String =
-    if (at <= 0) "" else formatShortDateTime(at)
+private fun runStatusLabel(status: String): String = when (status) {
+    "done" -> AppLanguage.tr("已完成", "Done")
+    "stopped" -> AppLanguage.tr("已停止", "Stopped")
+    "error" -> AppLanguage.tr("失败", "Failed")
+    "interrupted" -> AppLanguage.tr("中断", "Interrupted")
+    "running" -> AppLanguage.tr("进行中", "Running")
+    else -> status
+}
 
 private fun formatRunDuration(ms: Long): String {
     if (ms <= 0) return "—"

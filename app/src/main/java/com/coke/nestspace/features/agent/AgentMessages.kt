@@ -85,8 +85,13 @@ internal fun PendingSkillCard(
     text: String,
     decision: String?,
     onEnable: () -> Unit,
-    onIgnore: () -> Unit
+    onIgnore: () -> Unit,
+    onDismiss: () -> Unit
 ) {
+    LaunchedEffect(decision) {
+        delay(if (decision == null) SKILL_PROMPT_TIMEOUT_MS else SKILL_RESULT_TIMEOUT_MS)
+        onDismiss()
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -141,6 +146,9 @@ internal fun PendingSkillCard(
         }
     }
 }
+
+private const val SKILL_PROMPT_TIMEOUT_MS = 12_000L
+private const val SKILL_RESULT_TIMEOUT_MS = 2_000L
 
 @Composable
 internal fun PendingMemoryCard(

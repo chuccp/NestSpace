@@ -31,7 +31,8 @@ class LlmAgentRuntime(
     suspend fun run(
         config: LlmConfig,
         command: String,
-        sessionId: String = "local-llm",
+        sessionId: String,
+        ownerId: String,
         parentTaskId: String? = null,
         displayMode: ContainerDisplayMode = ContainerDisplayMode.AUTO,
         history: List<ChatMessage> = emptyList(),
@@ -40,6 +41,7 @@ class LlmAgentRuntime(
         workerContext: String? = null,
         onToolCall: ((String, JSONObject) -> Unit)? = null,
         onMessage: ((AgentMessage) -> Unit)? = null,
+        onHistory: ((List<ChatMessage>) -> Unit)? = null,
         steeringProvider: (() -> List<String>)? = null,
         metrics: RunMetrics? = null,
         onTextDelta: ((String) -> Unit)? = null,
@@ -57,6 +59,7 @@ class LlmAgentRuntime(
             ),
             command = command,
             sessionId = sessionId,
+            ownerId = ownerId,
             parentTaskId = parentTaskId,
             displayMode = displayMode,
             history = history,
@@ -65,6 +68,7 @@ class LlmAgentRuntime(
             metrics = metrics,
             onToolCall = onToolCall,
             onMessage = onMessage,
+            onHistory = onHistory,
             onTextDelta = onTextDelta,
             onSkillUsed = onSkillUsed
         ).run()
@@ -128,6 +132,10 @@ class LlmAgentRuntime(
                 "提醒、喝水、吃药等需要到点响铃的事项传 alarm=true，由系统闹钟提醒。\n" +
                 "用户开启语音播报后，系统会自动朗读最终结果；不要为了朗读普通最终回复而重复" +
                 "调用 speech_speak。\n" +
+                "凡需要打开网页、进入应用、读取页面、搜索、等待页面或跨页面核对，主 Agent 必须" +
+                "第一步调用 spawn_agent；不要在主线先用 browser_*、space_* 或 ui_* 试探，" +
+                "也不要因为看起来“简单”就在主线执行。纯问答、current_time 和 system_status " +
+                "可以直接处理。\n" +
                 "复杂、多步、持续等待或手机 UI 操作必须用 spawn_agent 创建异步 Worker；" +
                 "返回 task_id 不代表完成。创建后先结束本轮工具操作，不要重复执行同一复杂流程。" +
                 "对普通用户用一两句话说明已交给 AI、正在处理或正在排队，不要在聊天正文重复 " +
@@ -212,6 +220,11 @@ class LlmAgentRuntime(
                 "should ring at the due time, pass alarm=true. When voice playback is enabled, " +
                 "the host automatically reads the final result; do not call speech_speak again " +
                 "just to read a normal final reply.\n" +
+                "Any request that opens a web page, enters an app, reads page content, searches, " +
+                "waits for a page or compares pages must call spawn_agent first. Never probe it in " +
+                "the main conversation with browser_*, space_* or ui_*, and do not treat a task as " +
+                "direct work merely because it looks simple. Only pure answers, current_time and " +
+                "system_status may run directly.\n" +
                 "Delegate complex, multi-step, long-running or UI-mutating work to an asynchronous " +
                 "worker with spawn_agent. A task_id means queued, not completed. End the current " +
                 "tool flow after creating the task instead of repeating work. Tell ordinary users " +

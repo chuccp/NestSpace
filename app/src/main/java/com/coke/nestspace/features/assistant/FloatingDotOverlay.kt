@@ -57,7 +57,10 @@ object FloatingDotOverlay {
     private val containerSurfaces =
         java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     internal var suppressed = false
+    @Volatile
     internal var assistantPageVisible = false
+    @Volatile
+    internal var unreadTaskCount = 0
     private val overlayReasons = mutableSetOf<String>()
     internal var appContext: Context? = null
     internal val handler = Handler(Looper.getMainLooper())
@@ -75,6 +78,7 @@ object FloatingDotOverlay {
         if (!isHostProcess()) return
         val app = context.applicationContext
         appContext = app
+        unreadTaskCount = readUnreadTaskCount(app)
         val config = FloatingDotSettings.load(app)
         if (!config.enabled || !Settings.canDrawOverlays(app)) {
             removeView()
@@ -86,6 +90,7 @@ object FloatingDotOverlay {
             createView(app, config)
         } else {
             applyColor(config)
+            dotView?.unreadTaskCount = unreadTaskCount
             clampToCurrentBounds(app)
         }
     }
@@ -108,8 +113,36 @@ object FloatingDotOverlay {
      */
     fun setAssistantPageVisible(context: Context, visible: Boolean) {
         assistantPageVisible = visible
+        if (visible) clearUnreadTasks(context)
         applyVisibility()
         if (!visible) ensure(context)
+    }
+
+    fun isAssistantPageVisible(): Boolean = assistantPageVisible
+
+    fun recordUnreadTask(context: Context) {
+        if (assistantPageVisible) return
+        val app = context.applicationContext
+        val next = synchronized(taskBadgeLock) {
+            val prefs = taskBadgePreferences(app)
+            val count = (prefs.getInt(KEY_UNREAD_TASKS, 0) + 1).coerceAtMost(999)
+            prefs.edit().putInt(KEY_UNREAD_TASKS, count).apply()
+            unreadTaskCount = count
+            count
+        }
+        handler.post {
+            unreadTaskCount = next
+            refreshTaskBadges()
+        }
+    }
+
+    fun clearUnreadTasks(context: Context) {
+        val app = context.applicationContext
+        synchronized(taskBadgeLock) {
+            taskBadgePreferences(app).edit().remove(KEY_UNREAD_TASKS).apply()
+            unreadTaskCount = 0
+        }
+        handler.post(::refreshTaskBadges)
     }
 
     /**
@@ -125,6 +158,11 @@ object FloatingDotOverlay {
 
     internal fun isHidden(): Boolean =
         suppressed || assistantPageVisible || overlayReasons.isNotEmpty()
+
+    private fun refreshTaskBadges() {
+        dotView?.unreadTaskCount = unreadTaskCount
+        updateToolsTaskCount()
+    }
 
     private fun applyVisibility() {
         val hidden = isHidden()
@@ -402,6 +440,7 @@ object FloatingDotOverlay {
 
         windowManager = wm
         dotView = view
+        view.unreadTaskCount = unreadTaskCount
         params = layoutParams
         lastWindowHeight = bounds.height()
         if (edgeRevealed) scheduleAutoDock(app, wm)
@@ -415,6 +454,7 @@ object FloatingDotOverlay {
     }
 
     internal fun openTasks(app: Context) {
+        clearUnreadTasks(app)
         val intent = Intent(app, MainActivity::class.java)
             .addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -469,9 +509,20 @@ object FloatingDotOverlay {
         return frameworkName == HostIdentity.packageName
     }
 
+    private fun taskBadgePreferences(context: Context) =
+        context.getSharedPreferences(TASK_BADGE_PREFS, Context.MODE_PRIVATE)
+
+    private fun readUnreadTaskCount(context: Context): Int =
+        taskBadgePreferences(context)
+            .getInt(KEY_UNREAD_TASKS, 0)
+            .coerceAtLeast(0)
+
     internal enum class DockEdge { LEFT, RIGHT }
 
     private const val HOST_MODE_DELAY_MS = 350L
+    private const val TASK_BADGE_PREFS = "floating_task_badges"
+    private const val KEY_UNREAD_TASKS = "unread_tasks"
+    private val taskBadgeLock = Any()
     internal const val EDGE_AUTO_DOCK_DELAY_MS = 10_000L
 
     /** Manifest receiver: also starts the main process if it was killed. */

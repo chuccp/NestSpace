@@ -11,6 +11,7 @@ import android.view.View
 import android.view.WindowManager
 import com.coke.nestspace.agent.AssistantTaskCoordinator
 import com.coke.nestspace.agent.runtime.NestSpaceAgentRunner
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.features.speech.AssistantSpeech
 import com.coke.nestspace.features.speech.TtsSettings
 import com.coke.nestspace.features.screenreader.ScreenReaderSuggestionStore
@@ -61,9 +62,9 @@ import kotlinx.coroutines.launch
             canSpeak = TtsSettings.load(app).enabled,
             onPrimary = {
                 val active = readerTaskId
-                    ?.let { AssistantTaskCoordinator.get(it, "local-llm") }
+                    ?.let { AssistantTaskCoordinator.get(it, AgentSessionHost.localOwnerId) }
                 if (active != null && !active.state.terminal) {
-                    AssistantTaskCoordinator.cancel(active.id, "local-llm")
+                    AssistantTaskCoordinator.cancel(active.id, AgentSessionHost.localOwnerId)
                 } else {
                     startScreenReaderTask(
                         app,
@@ -77,7 +78,7 @@ import kotlinx.coroutines.launch
             },
             onSpeak = {
                 val result = readerTaskId
-                    ?.let { AssistantTaskCoordinator.get(it, "local-llm") }
+                    ?.let { AssistantTaskCoordinator.get(it, AgentSessionHost.localOwnerId) }
                     ?.result
                 if (!result.isNullOrBlank()) {
                     speakReaderResult(app, result)
@@ -169,7 +170,7 @@ import kotlinx.coroutines.launch
         readerTaskJob?.cancel()
         readerTaskJob = toolsScope.launch {
             OperationTaskRegistry.tasksFlow.collectLatest {
-                val task = AssistantTaskCoordinator.get(taskId, "local-llm")
+                val task = AssistantTaskCoordinator.get(taskId, AgentSessionHost.localOwnerId)
                     ?: return@collectLatest
                 readerView?.update(task)
                 val terminal = task.state.terminal

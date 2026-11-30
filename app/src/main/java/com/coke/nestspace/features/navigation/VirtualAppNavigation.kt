@@ -58,7 +58,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coke.nestspace.agent.AssistantBridge
-import com.coke.nestspace.agent.AssistantConversation
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.agent.ToolPermissionLevel
 import com.coke.nestspace.agent.ToolPermissionSettings
 import com.coke.nestspace.features.assistant.FloatingDotOverlay
@@ -149,7 +149,7 @@ internal fun virtualAppTitle(
             SpacesPage.MEMORY -> AppLanguage.tr("记忆与技能", "Memory & skills")
             SpacesPage.SCHEDULE -> AppLanguage.tr("定时任务", "Scheduled tasks")
             SpacesPage.EVAL -> AppLanguage.tr("评测与回放", "Evaluation & replay")
-            SpacesPage.RUN_HISTORY -> AppLanguage.tr("运行历史", "Run history")
+            SpacesPage.RUN_HISTORY -> AppLanguage.tr("会话历史", "Session history")
             SpacesPage.CHILD_RUNS -> AppLanguage.tr("子任务记录", "Child runs")
             SpacesPage.TOKEN_USAGE -> AppLanguage.tr("Token 统计", "Token usage")
             SpacesPage.PERMISSIONS -> AppLanguage.tr("权限级别", "Permissions")

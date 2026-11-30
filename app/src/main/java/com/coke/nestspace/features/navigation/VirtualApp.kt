@@ -19,6 +19,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -49,7 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -57,12 +59,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.coke.nestspace.agent.AssistantBridge
-import com.coke.nestspace.agent.AssistantConversation
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.agent.ToolPermissionLevel
 import com.coke.nestspace.agent.ToolPermissionSettings
 import com.coke.nestspace.features.assistant.FloatingDotOverlay
+import com.coke.nestspace.features.speech.AssistantSpeech
 import com.coke.nestspace.data.AppSettingsEvents
 import com.coke.nestspace.data.LlmConfig
 import com.coke.nestspace.data.LlmProtocol
@@ -165,6 +170,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
     val agentToolsLoading by viewModel.agentToolsLoading.collectAsState()
     val llmTesting by viewModel.llmTesting.collectAsState()
     val agentBusy by viewModel.agentBusy.collectAsState()
+    val activeMainSession by AgentSessionHost.activeMainState.collectAsStateWithLifecycle()
     val mcpStatus by viewModel.mcpStatus.collectAsState()
     val updateState by AppUpdateManager.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -246,6 +252,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
     }
     val settingsRevision by AppSettingsEvents.revision.collectAsState()
     val taskCenterRequest by DesktopNavigation.taskCenterRequests.collectAsState()
+    val agentRequest by DesktopNavigation.agentRequests.collectAsState()
     var taskCenterFocusId by remember { mutableStateOf<String?>(null) }
     val pluginModels = remember(settingsRevision) {
         PluginLlmCatalog.snapshot()
@@ -276,10 +283,17 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
     }
     LaunchedEffect(taskCenterRequest.requestId) {
         if (taskCenterRequest.requestId > 0) {
+            FloatingDotOverlay.clearUnreadTasks(context)
             taskCenterFocusId = taskCenterRequest.taskId
             mcpTasksFromAssistant = true
             spacesPage = SpacesPage.MCP_TASKS
             tab = 1
+        }
+    }
+    LaunchedEffect(agentRequest.requestId) {
+        if (agentRequest.requestId > 0) {
+            historyFromAssistant = false
+            tab = 2
         }
     }
     LaunchedEffect(context) {
@@ -318,7 +332,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
     }
     LaunchedEffect(AppLanguage.revision) {
         AppLanguage.revision
-        AssistantConversation.refreshWelcome()
+        AgentSessionHost.refreshWelcome()
     }
     LaunchedEffect(messages, agentBusy) {
         AssistantBridge.publish(agentBusy, messages)
@@ -402,6 +416,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
         }
     }
     val navigateBack: () -> Unit = {
+        AssistantSpeech.stop()
         when {
             tab != 1 -> tab = 0
             spacesPage == SpacesPage.CHILD_RUNS && childRunsFromAssistant -> {
@@ -488,6 +503,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
     }
     BackHandler(enabled = tab != 0) { navigateBack() }
     BackHandler(enabled = showModelOnboarding) {
+        AssistantSpeech.stop()
         completeModelOnboarding()
     }
     DisposableEffect(Unit) {
@@ -498,6 +514,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
     BackHandler(
         enabled = tab == 0 && !showModelOnboarding && !mirrorBackEnabled
     ) {
+        AssistantSpeech.stop()
         val now = SystemClock.elapsedRealtime()
         if (lastHomeBackAt > 0L && now - lastHomeBackAt <= 2_000L) {
             context.findActivity()?.finish()
@@ -511,10 +528,17 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
         }
     }
     val appBarTitle = virtualAppTitle(tab, spacesPage, editingLlm)
+    LaunchedEffect(tab, spacesPage) {
+        AssistantSpeech.stop()
+        if (tab == 1 && spacesPage == SpacesPage.MCP_TASKS) {
+            FloatingDotOverlay.clearUnreadTasks(context)
+        }
+    }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Scaffold(
             topBar = {
-                if (tab != 0) {
+                if (tab != 0 && !(tab == 2 && imeVisible)) {
                     TopAppBar(
                         title = { Text(appBarTitle) },
                         navigationIcon = {
@@ -578,6 +602,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
                     loadShortcuts = viewModel::loadAppShortcuts,
                     onOpenRunning = { tab = 3 },
                     showUpdateBadge = updateState.hasUnreadUpdate,
+                    mainAgentRunning = activeMainSession?.state?.isBusy == true,
                     onUninstallVirtual = viewModel::uninstallVirtual,
                     onDeleteVirtualInstance = viewModel::deleteVirtualInstance,
                     onOpenVirtualInstance = { packageName, instanceId ->
@@ -804,10 +829,16 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
                     SpacesPage.EVAL -> EvaluationReplayScreen()
 
                     SpacesPage.RUN_HISTORY -> RunHistoryScreen(
-                        context = context,
                         busy = agentBusy,
-                        onRestore = { run, events ->
-                            if (AssistantConversation.restoreRun(run, events)) {
+                        onPreview = { sessionId ->
+                            if (AgentSessionHost.previewSession(sessionId)) {
+                                historyFromAssistant = false
+                                spacesPage = SpacesPage.ROOT
+                                tab = 2
+                            }
+                        },
+                        onRestore = { sessionId ->
+                            if (AgentSessionHost.restoreMainSession(sessionId)) {
                                 historyFromAssistant = false
                                 spacesPage = SpacesPage.ROOT
                                 tab = 2
@@ -878,7 +909,7 @@ fun VirtualApp(viewModel: VirtualViewModel = viewModel()) {
                     busy = agentBusy,
                     onSend = viewModel::runAgent,
                     onStop = viewModel::stopAgent,
-                    onClear = viewModel::clearMessages,
+                    onClear = viewModel::newAgentConversation,
                     onOpenHistory = {
                         historyFromAssistant = true
                         spacesPage = SpacesPage.RUN_HISTORY

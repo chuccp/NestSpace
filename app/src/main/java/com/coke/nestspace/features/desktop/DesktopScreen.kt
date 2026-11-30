@@ -88,6 +88,7 @@ internal fun DesktopScreen(
     loadShortcuts: suspend (String) -> List<AppShortcut>,
     onOpenRunning: () -> Unit,
     showUpdateBadge: Boolean,
+    mainAgentRunning: Boolean,
     onUninstallVirtual: (String) -> Unit,
     onDeleteVirtualInstance: (String, String) -> Unit,
     onOpenVirtualInstance: (String, String) -> Unit,
@@ -742,6 +743,7 @@ internal fun DesktopScreen(
             entries = dockEntries,
             onWallpaper = wallpaper != null,
             showUpdateBadge = showUpdateBadge,
+            showAgentRunningBadge = mainAgentRunning,
             onLaunch = { launch(it) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)

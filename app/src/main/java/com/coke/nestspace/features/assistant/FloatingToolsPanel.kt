@@ -134,8 +134,8 @@ internal class ToolsPanelView(
                         ToolIcon.VOICE ->
                             AppLanguage.tr("打开语音助手", "Open voice assistant")
                         ToolIcon.TASKS -> AppLanguage.tr(
-                            "查看任务，当前执行中 ${field.coerceAtMost(99)} 个",
-                            "View tasks, ${field.coerceAtMost(99)} active"
+                            "查看任务，${field.coerceAtMost(99)} 个需要处理",
+                            "View tasks, ${field.coerceAtMost(99)} need attention"
                         )
                         ToolIcon.SCREEN -> AppLanguage.tr(
                             "读取并理解当前屏幕",
@@ -333,6 +333,7 @@ internal class ToolsPanelView(
                 cy: Float,
                 size: Float
             ) {
+                if (badgeCount <= 0) return
                 val label = if (badgeCount > 99) "99+" else badgeCount.toString()
                 badgeTextPaint.textSize = if (label.length >= 2) {
                     dp(9).toFloat()

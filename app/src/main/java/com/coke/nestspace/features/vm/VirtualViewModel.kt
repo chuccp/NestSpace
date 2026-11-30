@@ -15,7 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.coke.nestspace.AppGraph
 import com.coke.nestspace.agent.AgentToolInfo
 import com.coke.nestspace.agent.AgentToolSettings
-import com.coke.nestspace.agent.AssistantConversation
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.data.AgentMessage
 import com.coke.nestspace.data.AppInfo
 import com.coke.nestspace.data.AppShortcut
@@ -62,7 +62,7 @@ class VirtualViewModel(app: Application) : AndroidViewModel(app) {
     private val _llmToast = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val llmToast: SharedFlow<String> = _llmToast.asSharedFlow()
     val llmTesting = MutableStateFlow(false)
-    val agentBusy: StateFlow<Boolean> = AssistantConversation.busy
+    val agentBusy: StateFlow<Boolean> = AgentSessionHost.busy
     val agentTools = MutableStateFlow<List<AgentToolInfo>>(emptyList())
     val agentToolsLoading = MutableStateFlow(false)
 
@@ -73,7 +73,7 @@ class VirtualViewModel(app: Application) : AndroidViewModel(app) {
     val wallpaper = MutableStateFlow<ImageBitmap?>(null)
     val desktopSystemPackages = MutableStateFlow(DesktopAppsStore.load(app))
     val virtualApps: StateFlow<List<VirtualApp>> = engine.virtualApps
-    val messages: StateFlow<List<AgentMessage>> = AssistantConversation.messages
+    val messages: StateFlow<List<AgentMessage>> = AgentSessionHost.messages
     val spaces = MutableStateFlow(
         listOf(
             SpaceInfo(
@@ -609,15 +609,15 @@ class VirtualViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun runAgent(command: String) {
-        AssistantConversation.submit(getApplication(), command)
+        AgentSessionHost.submit(getApplication(), command)
     }
 
     fun stopAgent() {
-        AssistantConversation.cancel()
+        AgentSessionHost.cancel()
     }
 
-    fun clearMessages() {
-        AssistantConversation.clear()
+    fun newAgentConversation() {
+        AgentSessionHost.createNewMain()
     }
 
     fun startMcp() {
@@ -678,7 +678,7 @@ class VirtualViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun addAgent(text: String) {
-        AssistantConversation.append(AgentMessage(AgentMessage.Role.AGENT, text))
+        AgentSessionHost.append(AgentMessage(AgentMessage.Role.AGENT, text))
     }
 
     companion object {

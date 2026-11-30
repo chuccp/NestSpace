@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +37,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,13 +50,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.coke.nestspace.agent.AssistantBridge
-import com.coke.nestspace.agent.AssistantConversation
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.agent.AssistantTaskCoordinator
 import com.coke.nestspace.agent.AssistantTaskPrimaryAction
 import com.coke.nestspace.agent.AssistantTaskUiState
@@ -63,6 +67,7 @@ import com.coke.nestspace.container.control.LivePreview
 import com.coke.nestspace.agent.ToolPermissionLevel
 import com.coke.nestspace.features.assistant.FloatingDotOverlay
 import com.coke.nestspace.features.browser.BrowserSession
+import com.coke.nestspace.features.speech.AssistantSpeech
 import com.coke.nestspace.data.AgentMessage
 import com.coke.nestspace.data.AppSettingsEvents
 import com.coke.nestspace.data.LlmConfig
@@ -75,8 +80,10 @@ import com.coke.nestspace.agent.task.McpTaskClassifier
 import com.coke.nestspace.agent.task.OperationTaskRegistry
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -171,16 +178,72 @@ internal fun AgentScreen(
 ) {
     var input by remember { mutableStateOf(AssistantBridge.currentInput.value) }
     val listState = rememberLazyListState()
+    var followLatest by remember { mutableStateOf(true) }
+    var loadingOlder by remember { mutableStateOf(false) }
+    var noMoreOlder by remember { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.isScrollInProgress
+        }
+            .distinctUntilChanged()
+            .collect { (firstIndex, scrolling) ->
+                if (!scrolling || firstIndex != 0 || loadingOlder || noMoreOlder) {
+                    return@collect
+                }
+                loadingOlder = true
+                val beforeCount = AgentSessionHost.messages.value.size
+                val beforeOffset = listState.firstVisibleItemScrollOffset
+                val hasMore = AgentSessionHost.loadOlderMessages()
+                withFrameNanos { }
+                val added = AgentSessionHost.messages.value.size - beforeCount
+                if (added > 0) {
+                    listState.scrollToItem(added + firstIndex, beforeOffset)
+                }
+                noMoreOlder = !hasMore
+                loadingOlder = false
+            }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            Triple(
+                layout.totalItemsCount,
+                layout.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                listState.isScrollInProgress
+            )
+        }.collect { (total, lastVisible, scrolling) ->
+            if (total > 0 && lastVisible >= total - 2) {
+                followLatest = true
+            } else if (scrolling) {
+                followLatest = false
+            }
+        }
+    }
     val focusRequester = remember { FocusRequester() }
     val injectedText by AssistantBridge.pendingText.collectAsState()
     val clearVersion by AssistantBridge.clearInput.collectAsState()
     val activeChildCount by ChildRunRegistry.activeCount.collectAsState()
-    val queuedSteering by AssistantConversation.queuedSteering.collectAsState()
+    val queuedSteering by AgentSessionHost.queuedSteering.collectAsState()
     val liveFrame by LivePreview.frame.collectAsState()
-    val lastRun by AssistantConversation.lastRun.collectAsState()
-    val lastRunOrigin by AssistantConversation.lastRunOrigin.collectAsState()
-    val activeRunOrigin by AssistantConversation.activeRunOrigin.collectAsState()
-    val streamingText by AssistantConversation.streamingText.collectAsState()
+    val lastRun by AgentSessionHost.lastRun.collectAsState()
+    val lastRunOrigin by AgentSessionHost.lastRunOrigin.collectAsState()
+    val activeRunOrigin by AgentSessionHost.activeRunOrigin.collectAsState()
+    val streamingText by AgentSessionHost.streamingText.collectAsState()
+    val activeAgentSession by AgentSessionHost.activeMainState.collectAsState()
+    val viewedAgentSession by AgentSessionHost.viewedSession.collectAsState()
+    val historyReadOnly =
+        viewedAgentSession != null &&
+            activeAgentSession?.sessionId != viewedAgentSession?.sessionId
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(viewedAgentSession?.sessionId) {
+        followLatest = true
+        input = viewedAgentSession?.draftText.orEmpty()
+        AssistantBridge.updateInput(input)
+    }
+    LaunchedEffect(input) {
+        delay(300)
+        AgentSessionHost.saveDraft(input)
+    }
     val downloads by BrowserSession.downloadsFlow.collectAsState()
     val operationTasks by OperationTaskRegistry.tasksFlow.collectAsState()
     val mirrorSlot = remember(operationTasks) {
@@ -205,8 +268,8 @@ internal fun AgentScreen(
     LaunchedEffect(lastRun?.id) {
         val run = lastRun ?: return@LaunchedEffect
         delay(5_000)
-        if (AssistantConversation.lastRun.value?.id == run.id) {
-            AssistantConversation.dismissLastRun()
+        if (AgentSessionHost.lastRun.value?.id == run.id) {
+            AgentSessionHost.dismissLastRun()
         }
     }
     DisposableEffect(Unit) {
@@ -224,7 +287,7 @@ internal fun AgentScreen(
             }
             // Ignoring an already-deleted entry is still a resolved card.
             if (ok || !approve) {
-                AssistantConversation.resolveMemoryCard(id, approve)
+                AgentSessionHost.resolveMemoryCard(id, approve)
                 AppSettingsEvents.notifyChanged()
             }
         }
@@ -237,7 +300,7 @@ internal fun AgentScreen(
                 if (enabled) store.setEnabled(id, true) else store.delete(id)
             }
             if (ok || !enabled) {
-                AssistantConversation.resolveSkillCard(id, enabled)
+                AgentSessionHost.resolveSkillCard(id, enabled)
                 AppSettingsEvents.notifyChanged()
             }
         }
@@ -287,9 +350,9 @@ internal fun AgentScreen(
         }
     }
 
-    val externalTaskBusy = busy &&
+    val externalTaskBusy = !historyReadOnly && busy &&
         activeRunOrigin == AgentMessage.Origin.MCP
-    val conversationBusy = busy && !externalTaskBusy
+    val conversationBusy = !historyReadOnly && busy && !externalTaskBusy
     val displayMessages = remember(messages) {
         val visible = messages.filterNot {
             it.welcome ||
@@ -361,7 +424,7 @@ internal fun AgentScreen(
         visibleDownloads.size,
         visibleOperationTasks.size
     ) {
-        if (!showWelcome) {
+        if (!showWelcome && followLatest) {
             val count = displayMessages.size + if (conversationBusy) 1 else 0 +
                 visibleDownloads.size + visibleOperationTasks.size
             if (count > 0) listState.animateScrollToItem(count - 1)
@@ -369,6 +432,7 @@ internal fun AgentScreen(
     }
 
     fun submit() {
+        if (historyReadOnly) return
         val text = input.trim()
         if (text.isEmpty()) return
         onSend(text)
@@ -396,17 +460,21 @@ internal fun AgentScreen(
                 )
             )
     ) {
-        AgentHeader(
-            llmConfig = llmConfig,
-            busy = busy,
-            externalTaskBusy = externalTaskBusy,
-            onClear = clearConversation,
-            onOpenHistory = onOpenHistory,
-            runningTaskCount = runningTaskCount,
-            waitingTaskCount = waitingTaskCount,
-            onOpenTasks = { showTaskOverlay = true },
-            onOpenSettings = onOpenSettings
-        )
+        if (!imeVisible) {
+            AgentHeader(
+                llmConfig = llmConfig,
+                busy = busy,
+                externalTaskBusy = externalTaskBusy,
+                sessionState = viewedAgentSession?.state,
+                historyReadOnly = historyReadOnly,
+                onClear = clearConversation,
+                onOpenHistory = onOpenHistory,
+                runningTaskCount = runningTaskCount,
+                waitingTaskCount = waitingTaskCount,
+                onOpenTasks = { showTaskOverlay = true },
+                onOpenSettings = onOpenSettings
+            )
+        }
         if (visibleAssistantTasks.isNotEmpty()) {
             AssistantTaskSummary(
                 tasks = visibleAssistantTasks,
@@ -491,7 +559,10 @@ internal fun AgentScreen(
                                     text = message.text,
                                     decision = message.skillDecision,
                                     onEnable = { resolveSkill(pendingSkillId, enabled = true) },
-                                    onIgnore = { resolveSkill(pendingSkillId, enabled = false) }
+                                    onIgnore = { resolveSkill(pendingSkillId, enabled = false) },
+                                    onDismiss = {
+                                        AgentSessionHost.dismissSkillCard(pendingSkillId)
+                                    }
                                 )
                             } else if (pendingId != null) {
                                 PendingMemoryCard(
@@ -696,7 +767,7 @@ internal fun AgentScreen(
             LastRunCard(
                 run = lastRun!!,
                 onOpenHistory = onOpenHistory,
-                onDismiss = { AssistantConversation.dismissLastRun() }
+                onDismiss = { AgentSessionHost.dismissLastRun() }
             )
         }
 
@@ -710,6 +781,7 @@ internal fun AgentScreen(
                 onSend = ::submit,
                 onStop = onStop,
                 busy = busy,
+                readOnly = historyReadOnly,
                 queuedSteering = queuedSteering,
                 config = llmConfig,
                 configs = llmConfigs,
@@ -728,15 +800,22 @@ internal fun AgentScreen(
     if (showLivePreview && liveFrame != null) {
         LivePreviewDialog(
             frame = liveFrame!!,
-            onDismiss = { showLivePreview = false }
+            onDismiss = {
+                AssistantSpeech.stop()
+                showLivePreview = false
+            }
         )
     }
 
     if (showTaskOverlay) {
         AssistantTaskDialog(
-            tasks = visibleAssistantTasks,
-            onDismiss = { showTaskOverlay = false },
+            tasks = assistantTasks,
+            onDismiss = {
+                AssistantSpeech.stop()
+                showTaskOverlay = false
+            },
             onOpenHistory = {
+                AssistantSpeech.stop()
                 showTaskOverlay = false
                 onOpenMcpTasks()
             }

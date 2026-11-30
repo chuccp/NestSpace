@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,12 +36,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.coke.nestspace.R
 import com.coke.nestspace.data.LlmConfig
+import com.coke.nestspace.agent.session.AgentSessionState
 
 @Composable
 internal fun AgentHeader(
     llmConfig: LlmConfig,
     busy: Boolean,
     externalTaskBusy: Boolean,
+    sessionState: AgentSessionState?,
+    historyReadOnly: Boolean,
     onClear: () -> Unit,
     onOpenHistory: () -> Unit,
     runningTaskCount: Int,
@@ -49,6 +53,13 @@ internal fun AgentHeader(
     onOpenSettings: () -> Unit
 ) {
     val status = when {
+        historyReadOnly -> AppLanguage.tr("查看历史会话", "Viewing session history")
+        sessionState == AgentSessionState.INTERRUPTED ->
+            AppLanguage.tr("上次运行被系统中断", "Previous run was interrupted")
+        sessionState == AgentSessionState.FAILED ->
+            AppLanguage.tr("上次运行失败", "Previous run failed")
+        sessionState == AgentSessionState.CANCELLED ->
+            AppLanguage.tr("上次运行已停止", "Previous run was stopped")
         !llmConfig.isConfigured -> AppLanguage.tr("欢迎使用", "Welcome")
         externalTaskBusy -> AppLanguage.tr("正在处理其他任务…", "Working on another task…")
         busy -> AppLanguage.tr("正在处理，请稍候…", "Working on it…")
@@ -59,12 +70,16 @@ internal fun AgentHeader(
     val dotColor = when {
         !llmConfig.isConfigured -> Color(0xFFFF9F0A)
         busy -> MaterialTheme.colorScheme.primary
+        sessionState == AgentSessionState.INTERRUPTED ||
+            sessionState == AgentSessionState.FAILED ->
+            MaterialTheme.colorScheme.error
         else -> Color(0xFF34C759)
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(60.dp)
             .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -114,7 +129,7 @@ internal fun AgentHeader(
         IconButton(onClick = onOpenHistory) {
             Icon(
                 Icons.Rounded.History,
-                contentDescription = AppLanguage.tr("运行记录", "Run history"),
+                contentDescription = AppLanguage.tr("会话历史", "Session history"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

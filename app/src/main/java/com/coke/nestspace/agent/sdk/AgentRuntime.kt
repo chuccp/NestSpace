@@ -115,15 +115,11 @@ data class AgentRunResult(
 
 data class AgentRuntimeConfig(
     val maxToolRounds: Int = 8,
-    val contextBudgetTokens: Int? = null,
     val maxParallelTools: Int = 1,
     val runTimeoutMillis: Long? = null
 ) {
     init {
         require(maxToolRounds > 0) { "maxToolRounds must be greater than zero" }
-        require(contextBudgetTokens == null || contextBudgetTokens > 0) {
-            "contextBudgetTokens must be greater than zero"
-        }
         require(maxParallelTools > 0) {
             "maxParallelTools must be greater than zero"
         }

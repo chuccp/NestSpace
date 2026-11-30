@@ -29,8 +29,10 @@ class AgentTaskCapability(
     )
 
     override fun instructions(): String =
-        "Delegate complex, multi-step or long-running work with spawn_agent. " +
-            "The call returns after the task is queued; status is asynchronous."
+        "Use spawn_agent before any web or app operation that opens a page, reads page " +
+            "content, searches, waits for a page or compares pages. Do not probe those tasks " +
+            "with direct browser, space or UI tools in the main conversation. The call returns " +
+            "after the task is queued; status is asynchronous."
 
     private fun spawnTool(): AgentTool = AgentTool(
         descriptor = AgentToolDescriptor(

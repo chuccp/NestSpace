@@ -31,4 +31,18 @@ object DesktopNavigation {
             taskId = taskId
         )
     }
+
+    data class AgentRequest(
+        val requestId: Int,
+        val sessionId: String? = null
+    )
+    private val _agentRequests = MutableStateFlow(AgentRequest(0))
+    val agentRequests: StateFlow<AgentRequest> = _agentRequests
+
+    fun requestAgent(sessionId: String? = null) {
+        _agentRequests.value = AgentRequest(
+            requestId = _agentRequests.value.requestId + 1,
+            sessionId = sessionId
+        )
+    }
 }

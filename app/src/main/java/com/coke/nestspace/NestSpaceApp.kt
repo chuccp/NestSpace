@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import com.coke.nestspace.agent.UserGateManager
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.features.assistant.FloatingDotOverlay
 import com.coke.nestspace.features.browser.BrowserActivity
 import com.coke.nestspace.features.browser.routeWebIntentInside
@@ -93,6 +94,7 @@ class NestSpaceApp : Application() {
         // do not report that as a virtual-app crash.
         ContainerProcessPool.resetLaunchedFlagsAfterHostRestart(this)
         UserGateManager.init(this)
+        AgentSessionHost.initialize(this)
         OperationTaskRegistry.initialize(this)
         com.coke.nestspace.plugins.host.AgentPluginSupport.installBuiltins(this)
         NestSpaceDeferredStartup.schedule(this, processStartedAt)

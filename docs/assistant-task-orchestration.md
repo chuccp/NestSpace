@@ -3,6 +3,10 @@
 状态：设计草案（可靠性基线已补齐）  
 适用范围：本地 AI 助手、语音助手、远程 MCP 发起的助手任务
 
+> 本文继续负责主 Agent、读屏 Agent 和 Worker 的任务编排与可靠性。持久化顶层
+> Session、后台保活、历史恢复、桌面运行红点和主 Agent 唯一性以
+> `docs/background-agent-session-implementation.md` 为准。
+
 ## 1. 目标
 
 把 AI 助手从“一个长期运行的会话”改造成“主 Agent 与读屏 Agent 双顶层并行 +
@@ -12,6 +16,8 @@
 
 - 简单问答由主代理直接回答，不进入交互任务队列；
 - 复杂任务创建为独立任务，由子 Agent Worker 执行；
+- 打开网页、进入应用、读取页面、搜索、等待页面或跨页面核对必须先创建 Worker；主代理不得
+  先用 `browser_*`、`space_*` 或 `ui_*` 在主对话中试探执行；
 - 普通 Worker 同一时间只运行一个需要操作手机 UI 的交互任务；
 - 读屏 Agent 使用独立并行通道，不等同于普通 Worker；
 - 新普通任务按顺序排队，补充消息归属于当前任务；
@@ -735,7 +741,7 @@ MVP 不提供任意拖拽重排，先保证 FIFO 和取消语义稳定。
 整理今天的消息                                     查看全部
 ```
 
-当前 [AgentHeader.kt](../app/src/main/java/com/coke/nestspace/ui/agent/AgentHeader.kt) 已有列表图标，
+当前 [AgentHeader.kt](../app/src/main/java/com/coke/nestspace/features/agent/AgentHeader.kt) 已有列表图标，
 可以将其从“MCP 任务”扩展为统一“助手任务”，用户任务和 MCP 任务都进入同一 Worker 队列。设置页中的
 子任务记录保留为历史审计入口，不作为主要操作入口。
 
@@ -1311,38 +1317,38 @@ UNKNOWN_SIDE_EFFECT
 
 当前代码可复用：
 
-- [OperationTaskRegistry.kt](../app/src/main/java/com/coke/nestspace/task/OperationTaskRegistry.kt)：
+- [OperationTaskRegistry.kt](../app/src/main/java/com/coke/nestspace/agent/task/OperationTaskRegistry.kt)：
   已有 queued/running/paused/cancelling 等状态、父子任务取消和持久化基础；
-- [TaskJournal.kt](../app/src/main/java/com/coke/nestspace/task/TaskJournal.kt)：
+- [TaskJournal.kt](../app/src/main/java/com/coke/nestspace/agent/task/TaskJournal.kt)：
   已有终态持久化和重启中断处理；
-- [ResourceScope.kt](../app/src/main/java/com/coke/nestspace/task/ResourceScope.kt)：
+- [ResourceScope.kt](../app/src/main/java/com/coke/nestspace/agent/sdk/ResourceScope.kt)：
   可用于任务资源的有界释放。
 
 需要改造：
 
-- 当前 [LeaseManager](../app/src/main/java/com/coke/nestspace/tools/ToolTypes.kt) 只有会话级
+- 当前 [LeaseManager](../app/src/main/java/com/coke/nestspace/agent/tools/ToolTypes.kt) 只有会话级
   TTL，没有任务级 owner、heartbeat、持久化 epoch 或 fencing token；
-- 当前 [TaskJournal](../app/src/main/java/com/coke/nestspace/task/TaskJournal.kt) 保存任务快照，
+- 当前 [TaskJournal](../app/src/main/java/com/coke/nestspace/agent/task/TaskJournal.kt) 保存任务快照，
   但还没有状态、事件、Controller Outbox 和通知 Outbox 的统一事务；
 - 当前 [ChildRunStore](../app/src/main/java/com/coke/nestspace/agent/ChildRunStore.kt) 只保存
   Worker 最终预览，不能承担步骤检查点、结构化指令和完整执行事件；
-- [AssistantConversation.kt](../app/src/main/java/com/coke/nestspace/agent/AssistantConversation.kt)：
-  去掉“主代理整个 Worker 生命周期都 busy”的模型，拆分消息控制面和执行面；
-- [McpTaskTools.kt](../app/src/main/java/com/coke/nestspace/mcp/McpTaskTools.kt)：
+- [AgentSessionHost.kt](../app/src/main/java/com/coke/nestspace/agent/session/AgentSessionHost.kt)：
+  已接管主 Agent 消息控制面、持久化 Session 和独立执行 Job；
+- [McpTaskTools.kt](../app/src/main/java/com/coke/nestspace/integrations/mcp/McpTaskTools.kt)：
   作为统一 Worker 队列的 MCP 兼容 Adapter，不再维护独立队列；
-- [AgentToolSpecs.kt](../app/src/main/java/com/coke/nestspace/tools/AgentToolSpecs.kt)：
+- [AgentTaskCapability.kt](../app/src/main/java/com/coke/nestspace/agent/sdk/task/AgentTaskCapability.kt)：
   `spawn_agent` 改为创建任务并异步返回，而不是在父运行内等待；
 - [ChildRunStore.kt](../app/src/main/java/com/coke/nestspace/agent/ChildRunStore.kt)：
   增加 Worker 状态、事件、补充和暂停信息；
-- [ToolTypes.kt](../app/src/main/java/com/coke/nestspace/tools/ToolTypes.kt)：
+- [ToolTypes.kt](../app/src/main/java/com/coke/nestspace/agent/tools/ToolTypes.kt)：
   LeaseManager 从会话级扩展为任务级、可暂停和可审计的资源租约；
-- [ToolRegistry.kt](../app/src/main/java/com/coke/nestspace/tools/ToolRegistry.kt)：
+- [ToolRegistry.kt](../app/src/main/java/com/coke/nestspace/agent/tools/ToolRegistry.kt)：
   Worker 只在获得交互租约后执行写工具；
-- [BrowserSession.kt](../app/src/main/java/com/coke/nestspace/browser/BrowserSession.kt)：
+- [BrowserSession.kt](../app/src/main/java/com/coke/nestspace/features/browser/BrowserSession.kt)：
   为 headless tab 增加 task owner 和并发隔离；
-- [AgentHeader.kt](../app/src/main/java/com/coke/nestspace/ui/agent/AgentHeader.kt)：
+- [AgentHeader.kt](../app/src/main/java/com/coke/nestspace/features/agent/AgentHeader.kt)：
   把 MCP 任务按钮扩展为助手任务入口，并显示活动任务角标；
-- [ChildRunsScreen.kt](../app/src/main/java/com/coke/nestspace/ui/settings/ChildRunsScreen.kt)：
+- [ChildRunsScreen.kt](../app/src/main/java/com/coke/nestspace/features/settings/ChildRunsScreen.kt)：
   升级为任务中心，显示当前任务、等待队列和可展开事件。
 
 需要新增：

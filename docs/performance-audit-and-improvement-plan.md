@@ -805,7 +805,7 @@ target App 启动时经常只用 `flags=0` 查询 package/version，旧实现却
   - AppLanguage.init
 
 可异步/首帧后：
-  - RunRecovery
+  - AgentSessionHost SQLite 会话恢复
   - schedule recovery/reschedule
   - McpClientManager.reload
   - BrowserProxyManager.apply

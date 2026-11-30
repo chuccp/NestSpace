@@ -460,7 +460,7 @@ class AgentRuntimeFeaturesTest {
     }
 
     @Test
-    fun configuredContextCompressionPreservesInputsAndInstructions() = runBlocking {
+    fun runtimePreservesHistoryWithoutHostCompression() = runBlocking {
         val chatService = QueueChatService(textResponse("ok"))
         val history = buildList {
             repeat(8) { index ->
@@ -492,10 +492,7 @@ class AgentRuntimeFeaturesTest {
         val runtime = runtime(
             chatService = chatService,
             tools = listOf(read),
-            config = AgentRuntimeConfig(
-                contextBudgetTokens = 1_500,
-                maxParallelTools = 1
-            )
+            config = AgentRuntimeConfig(maxParallelTools = 1)
         )
 
         val result = runtime.run(
@@ -519,10 +516,9 @@ class AgentRuntimeFeaturesTest {
         originalHistory.filter { it.role == AgentChatRole.USER }.forEach {
             assertTrue(request.messages.any { message -> message.text == it.text })
         }
-        assertTrue(
-            request.messages
-                .filter { it.role == AgentChatRole.ASSISTANT }
-                .any { it.text.length < "answer".repeat(2_000).length }
+        assertEquals(
+            originalHistory,
+            request.messages.take(originalHistory.size)
         )
     }
 

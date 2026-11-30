@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.ViewTreeObserver
-import com.coke.nestspace.agent.RunRecovery
 import com.coke.nestspace.features.assistant.FloatingDotOverlay
 import com.coke.nestspace.features.assistant.FloatingDotSettings
 import com.coke.nestspace.features.assistant.LocalSpeechEngine
@@ -120,10 +119,6 @@ internal object NestSpaceDeferredStartup {
         AndroidProcess.setThreadPriority(AndroidProcess.THREAD_PRIORITY_BACKGROUND)
         val started = SystemClock.elapsedRealtime()
         Log.d(TAG, "deferred startup begin source=$source")
-
-        runCatching {
-            RunRecovery.recover(context, startedBefore = startedAt)
-        }.onFailure { Log.w(TAG, "Run recovery failed", it) }
 
         runCatching {
             if (PluginCenterStore.isEnabled(

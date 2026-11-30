@@ -11,7 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * MCP compatibility adapter over the shared assistant Worker coordinator.
+ * MCP adapter over the shared assistant Worker coordinator.
  */
 object McpTaskTools {
 

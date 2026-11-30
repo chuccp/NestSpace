@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
             accentColor = currentColor(app),
             onVoice = {
                 dismissToolsPanel()
+                clearUnreadTasks(app)
                 openAssistant(app)
             },
             onTasks = {
@@ -108,10 +109,11 @@ import kotlinx.coroutines.launch
     }
 
     internal fun FloatingDotOverlay.updateToolsTaskCount() {
-        val count = OperationTaskRegistry.tasksFlow.value.count {
+        val active = OperationTaskRegistry.tasksFlow.value.count {
             it.kind == AssistantTaskCoordinator.TASK_KIND && !it.terminal
         }
-        toolsView?.updateTaskCount(count)
+        toolsView?.updateTaskCount(active + unreadTaskCount)
+        dotView?.unreadTaskCount = unreadTaskCount
     }
 
     internal fun FloatingDotOverlay.dismissToolsPanel() {

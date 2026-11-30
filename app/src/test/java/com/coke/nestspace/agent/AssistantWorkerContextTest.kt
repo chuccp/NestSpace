@@ -69,6 +69,7 @@ class AssistantWorkerContextTest {
         result: String? = null
     ) = AssistantTaskCoordinator.TaskView(
         id = id,
+        sessionId = null,
         goal = "Open the requested page",
         source = "assistant",
         requestId = null,
@@ -84,6 +85,7 @@ class AssistantWorkerContextTest {
         idleMilliseconds = idleMilliseconds,
         result = result,
         error = null,
+        execution = emptyList(),
         createdAt = 1,
         startedAt = 2,
         finishedAt = if (state.terminal) 3 else 0,

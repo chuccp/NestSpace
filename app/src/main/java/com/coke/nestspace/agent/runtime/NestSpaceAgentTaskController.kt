@@ -37,7 +37,8 @@ internal fun NestSpaceAgentRunner.taskController(
                 requestId = request.requestId,
                 source = request.source ?: "assistant",
                 displayTitle = request.title,
-                agentKey = request.agentKey
+                agentKey = request.agentKey,
+                creatorSessionId = request.context.sessionId
             )
         ) {
             is AssistantTaskCoordinator.EnqueueResult.Error ->

@@ -77,7 +77,7 @@ object AssistantBridge {
     }
 
     fun send(text: String? = null): Boolean {
-        // A message sent while busy is steering: AssistantConversation.submit
+        // A message sent while busy is steering: AgentSessionHost.submit
         // injects it into the running task instead of rejecting it.
         val payload = text?.takeIf { it.isNotBlank() }
             ?: _currentInput.value.takeIf { it.isNotBlank() }

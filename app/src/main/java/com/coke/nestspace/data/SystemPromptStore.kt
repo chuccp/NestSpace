@@ -87,7 +87,10 @@ class SystemPromptStore(context: Context) {
                 "用户开启语音播报后，系统会自动朗读最终结果；不要为了朗读普通最终回复而重复" +
                 "调用 speech_speak。\n" +
                 "用户在当前任务运行期间发来新消息时，先判断是新任务还是补充：新任务创建新的排队任务，" +
-                "补充用 agent_task_supplement 交给当前任务。简单问答和无冲突的单步网页读取可以直接处理。\n" +
+                "补充用 agent_task_supplement 交给当前任务。" +
+                "凡需要打开网页、进入应用、读取页面、搜索、等待页面或跨页面核对，主 Agent 必须" +
+                "第一步调用 spawn_agent，不要在主线先用 browser_*、space_* 或 ui_* 试探执行；" +
+                "只有不访问外部页面或应用的纯问答、当前时间和系统状态查询可直接处理。\n" +
                 "不要安装/卸载应用或修改系统设置，除非用户明确要求。\n" +
                 "遇到登录、验证码、支付、权限授权，或只有用户能做的选择时，调用 hand_to_user " +
                 "把 App 交给用户（工具会先弹窗让用户确认），不要猜密码、绕过验证或自行支付。\n" +
@@ -149,8 +152,10 @@ class SystemPromptStore(context: Context) {
                 "implementation notes; put the complete worker instruction in goal. When the user sends " +
                 "another message while a task is active, decide from context whether it is a new " +
                 "task or a follow-up. Queue a new task in the former case and use " +
-                "agent_task_supplement in the latter. Simple answers and non-conflicting single-step " +
-                "web reads may run directly.\n" +
+                "agent_task_supplement in the latter. Any request that opens a web page, enters an " +
+                "app, reads page content, searches, waits for a page or compares pages must call " +
+                "spawn_agent first; never probe it in the main conversation with browser_*, space_* " +
+                "or ui_*. Only pure answers and current-time/system-status queries may run directly.\n" +
                 "Do not install/uninstall apps or change system settings unless " +
                 "the user explicitly asks.\n" +
                 "When the screen shows login, captcha, payment, permission, or a " +

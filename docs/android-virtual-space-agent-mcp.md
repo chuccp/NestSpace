@@ -777,7 +777,9 @@ claude mcp add --transport http space http://127.0.0.1:8765/mcp \
 - 已移除第三方自定义模板协议；旧版本保存的 `CUSTOM` 配置会被忽略并回退到 Claude 默认值，避免残留的自定义 endpoint 混入新协议。
 - `LlmAgentRuntime` 复用 `ToolRegistry`，`ToolContext(sessionId, LOCAL_AGENT, "virtual-1")`，排除 session/approval 工具，最多 16 轮工具调用，单次工具结果截断 12k 字符。
 - 未配置或没有可用模型时，助手直接提示前往模型设置，不执行规则命令或工具调用。
-- `AssistantConversation` 统一维护助手页与悬浮球语音助手共用的消息流和最近 24 条文本轮次；`LlmAgentRuntime.run(history = ...)` 在每次请求前回放历史，实现多轮追问。语音入口默认隐藏文字输入，最终识别结果自动提交，回复后自动恢复聆听。
+- 当前版本由 `AgentSessionHost` 统一维护助手页与悬浮球语音助手共用的活动主 Session，并从
+  SQLite 分页恢复消息；`LlmAgentRuntime.run(history = ...)` 在每次请求前回放当前 Session
+  历史，实现多轮追问。语音入口默认隐藏文字输入，最终识别结果自动提交，回复后自动恢复聆听。
 - 语音识别使用内置 Vosk 离线模型（`com.alphacephei:vosk-android`），不经过云端 STT。模型在首次使用时下载，也可在悬浮球设置中管理并切换下载线路；下载前会探测 HF 国内镜像、Hugging Face 和 Vosk 官网等线路，每条线路测试 3 次并取最大值，选择最优线路，失败自动切换。中文/English 小模型分别缓存，语音结果会整理中文逐字空格，模型就绪后 `SpeechService` 持续提供 partial/final 结果。
 - `LocalSpeechEngine` 在进程内缓存已加载的 `Model`；下载完成立即后台加载，App 启动时若模型已缓存也会预加载，语音页只创建 `Recognizer`/`SpeechService`，打开即可聆听。切换语言时先加载新模型；旧模型保留到进程退出，避免暂停中的语音页仍持有旧 Recognizer 时被提前释放。
 - 已用本地 mock 分别验通两种协议的核心转换与工具调用往返；用户配置的 Anthropic 兼容端点在模拟器实网验通 `space_list` + `space_list_apps` 多轮工具调用。

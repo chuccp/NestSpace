@@ -15,6 +15,8 @@ import com.coke.nestspace.MainActivity
 import com.coke.nestspace.R
 import com.coke.nestspace.AppGraph
 import com.coke.nestspace.agent.AssistantTaskCoordinator
+import com.coke.nestspace.agent.session.AgentSessionHost
+import com.coke.nestspace.agent.session.AgentSessionRecord
 import com.coke.nestspace.core.i18n.AppLanguage
 import com.coke.nestspace.agent.task.OperationTaskRegistry
 import kotlinx.coroutines.CoroutineScope
@@ -22,11 +24,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Keeps the NestSpace process alive while formal assistant worker tasks are
- * queued or running. Direct one-shot assistant work is intentionally excluded.
+ * Keeps the NestSpace process alive while a top-level Agent Session or Worker
+ * task is queued/running.
  */
 class AssistantTaskForegroundService : Service() {
 
@@ -35,6 +38,7 @@ class AssistantTaskForegroundService : Service() {
         private const val ACTION_PAUSE = "com.coke.nestspace.ASSISTANT_TASK_PAUSE"
         private const val ACTION_RESUME = "com.coke.nestspace.ASSISTANT_TASK_RESUME"
         private const val ACTION_CANCEL = "com.coke.nestspace.ASSISTANT_TASK_CANCEL"
+        private const val ACTION_STOP_MAIN = "com.coke.nestspace.MAIN_AGENT_STOP"
         private const val EXTRA_TASK_ID = "task_id"
         private const val CHANNEL_ID = "assistant_tasks"
         private const val NOTIFICATION_ID = 1002
@@ -58,25 +62,35 @@ class AssistantTaskForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(emptyList()))
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(emptyList(), AgentSessionHost.activeMainState.value)
+        )
         scope.launch {
-            OperationTaskRegistry.tasksFlow.collect { tasks ->
+            combine(
+                OperationTaskRegistry.tasksFlow,
+                AgentSessionHost.activeMainState
+            ) { tasks, main -> tasks to main }
+                .collect { (tasks, main) ->
                 val active = tasks.filter {
                     it.kind == "assistant_worker" && !it.terminal
                 }
-                if (active.isEmpty()) {
+                if (active.isEmpty() && main?.state?.isBusy != true) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
                     getSystemService(NotificationManager::class.java)
-                        .notify(NOTIFICATION_ID, buildNotification(active))
+                        .notify(NOTIFICATION_ID, buildNotification(active, main))
                 }
             }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION_ID, buildNotification(emptyList()))
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(emptyList(), AgentSessionHost.activeMainState.value)
+        )
         val taskId = intent?.getStringExtra(EXTRA_TASK_ID)
             ?.takeIf(String::isNotBlank)
         if (taskId != null) {
@@ -89,6 +103,8 @@ class AssistantTaskForegroundService : Service() {
                 )
                 ACTION_CANCEL -> AssistantTaskCoordinator.cancel(taskId)
             }
+        } else if (intent?.action == ACTION_STOP_MAIN) {
+            AgentSessionHost.cancel()
         }
         return START_STICKY
     }
@@ -113,7 +129,8 @@ class AssistantTaskForegroundService : Service() {
     }
 
     private fun buildNotification(
-        tasks: List<OperationTaskRegistry.Snapshot>
+        tasks: List<OperationTaskRegistry.Snapshot>,
+        main: AgentSessionRecord?
     ): android.app.Notification {
         val active = tasks.firstOrNull {
             it.state != OperationTaskRegistry.State.QUEUED &&
@@ -121,6 +138,8 @@ class AssistantTaskForegroundService : Service() {
         } ?: tasks.firstOrNull()
         val queued = tasks.count { it.state == OperationTaskRegistry.State.QUEUED }
         val content = when {
+            main?.state?.isBusy == true ->
+                AppLanguage.tr("主 Agent 正在后台运行", "Main agent is running in the background")
             active == null -> AppLanguage.tr("正在准备任务…", "Preparing tasks…")
             queued > 0 -> AppLanguage.tr(
                 "${active.title.take(80)} · 等待 $queued",
@@ -130,6 +149,8 @@ class AssistantTaskForegroundService : Service() {
         }
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.EXTRA_OPEN_AGENT, true)
+            .putExtra(MainActivity.EXTRA_SESSION_ID, main?.sessionId)
         val pending = PendingIntent.getActivity(
             this,
             NOTIFICATION_ID,
@@ -169,6 +190,19 @@ class AssistantTaskForegroundService : Service() {
                 0,
                 AppLanguage.tr("取消", "Cancel"),
                 servicePendingIntent(ACTION_CANCEL, active.id, NOTIFICATION_ID + 2)
+            )
+        }
+        if (main?.state?.isBusy == true) {
+            builder.addAction(
+                0,
+                AppLanguage.tr("停止主 Agent", "Stop main agent"),
+                PendingIntent.getService(
+                    this,
+                    NOTIFICATION_ID + 3,
+                    Intent(this, AssistantTaskForegroundService::class.java)
+                        .setAction(ACTION_STOP_MAIN),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
         }
         return builder.build()

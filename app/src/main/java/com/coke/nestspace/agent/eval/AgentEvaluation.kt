@@ -143,7 +143,8 @@ class AgentEvaluationRunner(private val context: Context) {
                         runtime.run(
                             config = config,
                             command = task.goal,
-                            sessionId = "eval-${task.id}"
+                            sessionId = "eval-${task.id}",
+                            ownerId = "eval"
                         )
                     }
                     evaluate(task, trace, System.currentTimeMillis() - begin)

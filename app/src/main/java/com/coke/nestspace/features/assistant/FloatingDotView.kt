@@ -23,6 +23,20 @@ internal class DotView(context: Context) : View(context) {
                 invalidate()
             }
 
+        var unreadTaskCount: Int = 0
+            set(value) {
+                field = value.coerceAtLeast(0)
+                contentDescription = if (field > 0) {
+                    AppLanguage.tr(
+                        "AI 工具，${field.coerceAtMost(99)} 个后台任务已完成",
+                        "AI tools, ${field.coerceAtMost(99)} background tasks finished"
+                    )
+                } else {
+                    AppLanguage.tr("AI 工具", "AI tools")
+                }
+                invalidate()
+            }
+
         var onTap: (() -> Unit)? = null
         var onDrag: ((Float, Float) -> Unit)? = null
         var onDragEnd: (() -> Unit)? = null
@@ -36,6 +50,16 @@ internal class DotView(context: Context) : View(context) {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
+        }
+        private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFB3261E.toInt()
+            style = Paint.Style.FILL
+        }
+        private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = 10f * density
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
 
         private var downRawX = 0f
@@ -162,6 +186,32 @@ internal class DotView(context: Context) : View(context) {
                     itemSide * 0.22f,
                     itemSide * 0.22f,
                     iconPaint
+                )
+            }
+            if (unreadTaskCount > 0) {
+                val label = if (unreadTaskCount > 99) "99+" else unreadTaskCount.toString()
+                badgeTextPaint.textSize =
+                    if (label.length >= 2) 8f * density else 10f * density
+                val badgeHeight = 18f * density
+                val badgeWidth = maxOf(
+                    badgeHeight,
+                    badgeTextPaint.measureText(label) + 8f * density
+                )
+                val left = bounds.left + 1f * density
+                val top = bounds.top + 1f * density
+                canvas.drawRoundRect(
+                    RectF(left, top, left + badgeWidth, top + badgeHeight),
+                    badgeHeight / 2f,
+                    badgeHeight / 2f,
+                    badgePaint
+                )
+                val baseline = top + badgeHeight / 2f -
+                    (badgeTextPaint.ascent() + badgeTextPaint.descent()) / 2f
+                canvas.drawText(
+                    label,
+                    left + badgeWidth / 2f,
+                    baseline,
+                    badgeTextPaint
                 )
             }
         }

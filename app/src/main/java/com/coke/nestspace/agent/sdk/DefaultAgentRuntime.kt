@@ -275,16 +275,7 @@ private class AgentRunSession(
     private suspend fun completeModelTurn(): AgentChatResponse {
         acceptIncomingMessages()
         val streamedText = StringBuilder()
-        val modelMessages = messages.toMutableList()
-        config.contextBudgetTokens?.let { budget ->
-            ContextCompressor.compact(
-                messages = modelMessages,
-                systemPrompt = instruction,
-                tools = chatTools,
-                maxOutputTokens = request.chatOptions.maxOutputTokens,
-                budgetTokens = budget
-            )
-        }
+        val modelMessages = messages.toList()
         var input = request.chatOptions.toInput(
             system = instruction,
             messages = modelMessages,

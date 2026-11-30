@@ -16,6 +16,7 @@ import com.coke.nestspace.integrations.service.McpForegroundService
 import com.coke.nestspace.features.navigation.VirtualApp
 import com.coke.nestspace.features.navigation.DesktopNavigation
 import com.coke.nestspace.design.theme.VirtualTheme
+import com.coke.nestspace.features.speech.AssistantSpeech
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -23,6 +24,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_TASKS = "com.coke.nestspace.OPEN_TASKS"
         const val EXTRA_TASK_ID = "com.coke.nestspace.TASK_ID"
+        const val EXTRA_OPEN_AGENT = "com.coke.nestspace.OPEN_AGENT"
+        const val EXTRA_SESSION_ID = "com.coke.nestspace.SESSION_ID"
     }
 
     /**
@@ -92,6 +95,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        AssistantSpeech.stop()
         HeadlessMirrorWindow.onHostPaused(this)
         super.onPause()
     }
@@ -109,6 +113,11 @@ class MainActivity : ComponentActivity() {
             )
             intent.removeExtra(EXTRA_OPEN_TASKS)
             intent.removeExtra(EXTRA_TASK_ID)
+        }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_AGENT, false) == true) {
+            DesktopNavigation.requestAgent(intent.getStringExtra(EXTRA_SESSION_ID))
+            intent.removeExtra(EXTRA_OPEN_AGENT)
+            intent.removeExtra(EXTRA_SESSION_ID)
         }
     }
 

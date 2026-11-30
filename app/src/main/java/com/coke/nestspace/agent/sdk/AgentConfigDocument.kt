@@ -45,16 +45,12 @@ data class AgentConfigDocument(
 
     data class Runtime(
         val maxToolRounds: Int = 8,
-        val contextBudgetTokens: Int? = null,
         val maxParallelTools: Int = 1,
         val runTimeoutMillis: Long? = null
     ) {
         init {
             require(maxToolRounds > 0) {
                 "maxToolRounds must be greater than zero"
-            }
-            require(contextBudgetTokens == null || contextBudgetTokens > 0) {
-                "contextBudgetTokens must be greater than zero"
             }
             require(maxParallelTools > 0) {
                 "maxParallelTools must be greater than zero"
@@ -68,7 +64,6 @@ data class AgentConfigDocument(
             .put("maxToolRounds", maxToolRounds)
             .put("maxParallelTools", maxParallelTools)
             .apply {
-                contextBudgetTokens?.let { put("contextBudgetTokens", it) }
                 runTimeoutMillis?.let { put("runTimeoutMillis", it) }
             }
     }
@@ -143,8 +138,6 @@ data class AgentConfigDocument(
                 ),
                 runtime = Runtime(
                     maxToolRounds = runtimeJson.optInt("maxToolRounds", 8),
-                    contextBudgetTokens =
-                        runtimeJson.positiveIntOrNull("contextBudgetTokens"),
                     maxParallelTools =
                         runtimeJson.optInt("maxParallelTools", 1),
                     runTimeoutMillis =
@@ -209,11 +202,6 @@ private fun JSONObject.toStringMap(): Map<String, String> {
         }
     }
 }
-
-private fun JSONObject.positiveIntOrNull(name: String): Int? =
-    if (!has(name) || isNull(name)) null else optInt(name).also {
-        require(it > 0) { "$name must be greater than zero" }
-    }
 
 private fun JSONObject.positiveLongOrNull(name: String): Long? =
     if (!has(name) || isNull(name)) null else optLong(name).also {

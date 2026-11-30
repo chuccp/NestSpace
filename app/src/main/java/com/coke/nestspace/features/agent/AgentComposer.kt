@@ -50,19 +50,20 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.coke.nestspace.agent.AssistantConversation
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.features.assistant.FloatingDotSettings
 import com.coke.nestspace.features.assistant.LocalSpeechModelStore
+import com.coke.nestspace.features.speech.AssistantSpeech
 import com.coke.nestspace.agent.ToolPermissionLevel
 import com.coke.nestspace.agent.label
 import com.coke.nestspace.data.LlmConfig
 import com.coke.nestspace.data.ReasoningEffort
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -74,6 +75,7 @@ internal fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     busy: Boolean,
+    readOnly: Boolean,
     queuedSteering: Int,
     config: LlmConfig,
     configs: List<LlmConfig>,
@@ -90,7 +92,7 @@ internal fun Composer(
     var effortMenu by remember { mutableStateOf(false) }
     var permissionMenu by remember { mutableStateOf(false) }
     var voiceMode by remember { mutableStateOf(false) }
-    val canSend = input.isNotBlank()
+    val canSend = !readOnly && input.isNotBlank()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val modelRevision by LocalSpeechModelStore.revision.collectAsState()
@@ -101,6 +103,7 @@ internal fun Composer(
     val dictation = remember { VoiceDictation(context.applicationContext) }
 
     fun startVoice() {
+        AssistantSpeech.stop()
         voiceMode = true
         dictation.start { text ->
             onInputChange(text)
@@ -124,6 +127,7 @@ internal fun Composer(
 
     fun requestVoice() {
         if (!speechReady) return
+        AssistantSpeech.stop()
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -152,6 +156,19 @@ internal fun Composer(
             .fillMaxWidth()
             .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)
     ) {
+        if (readOnly) {
+            Text(
+                AppLanguage.tr(
+                    "正在查看历史会话。恢复为主 Agent 后才能继续发送消息。",
+                    "Viewing a historical session. Restore it as the main agent to continue."
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (queuedSteering > 0) {
             Row(
                 modifier = Modifier
@@ -168,7 +185,7 @@ internal fun Composer(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
-                TextButton(onClick = { AssistantConversation.clearSteering() }) {
+                TextButton(onClick = { AgentSessionHost.clearSteering() }) {
                     Text(AppLanguage.tr("清空", "Clear"))
                 }
             }
@@ -326,7 +343,7 @@ internal fun Composer(
                             }
                         )
                     }
-                    if (busy && input.isNotBlank()) {
+                    if (busy && input.isNotBlank() && !readOnly) {
                         // Keep a stop affordance even while the user has a
                         // steering draft; the main button sends it.
                         IconButton(
@@ -345,7 +362,7 @@ internal fun Composer(
                     FilledIconButton(
                         onClick = {
                             when {
-                                busy && input.isBlank() -> onStop()
+                                busy && input.isBlank() && !readOnly -> onStop()
                                 voiceMode -> {
                                     val recognized = dictation.transcript.value
                                     dictation.stop()
@@ -356,8 +373,10 @@ internal fun Composer(
                                 else -> onSend()
                             }
                         },
-                        enabled = voiceMode || busy || canSend ||
-                            (input.isBlank() && speechReady),
+                        enabled = !readOnly && (
+                            voiceMode || busy || canSend ||
+                                (input.isBlank() && speechReady)
+                            ),
                         shape = CircleShape,
                         modifier = Modifier.size(40.dp)
                     ) {

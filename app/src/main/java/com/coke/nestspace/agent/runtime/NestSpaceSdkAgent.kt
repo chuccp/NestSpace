@@ -30,7 +30,6 @@ import com.coke.nestspace.agent.sdk.AgentToolCatalog
 import com.coke.nestspace.agent.sdk.AgentToolDescriptor
 import com.coke.nestspace.agent.sdk.AgentToolExecutor
 import com.coke.nestspace.agent.sdk.AgentToolResult
-import com.coke.nestspace.agent.sdk.ContextCompressor
 import com.coke.nestspace.agent.sdk.DefaultAgentRuntime
 import com.coke.nestspace.agent.sdk.RunnableAgent
 import com.coke.nestspace.agent.sdk.RunMetrics
@@ -68,6 +67,7 @@ internal class NestSpaceSdkAgent(
     private val systemPrompt: String,
     private val command: String,
     private val sessionId: String,
+    private val ownerId: String,
     private val parentTaskId: String?,
     private val displayMode: ContainerDisplayMode,
     private val history: List<AgentChatMessage>,
@@ -76,6 +76,7 @@ internal class NestSpaceSdkAgent(
     private val metrics: RunMetrics?,
     private val onToolCall: ((String, JSONObject) -> Unit)?,
     private val onMessage: ((AgentMessage) -> Unit)?,
+    private val onHistory: ((List<AgentChatMessage>) -> Unit)?,
     private val onTextDelta: ((String) -> Unit)?,
     private val onSkillUsed: ((String) -> Unit)?
 ) {
@@ -84,6 +85,7 @@ internal class NestSpaceSdkAgent(
     private val userUtterances = mutableListOf(command)
     private val toolContext = ToolContext(
         sessionId = sessionId,
+        ownerId = ownerId,
         caller = Caller.LOCAL_AGENT,
         spaceId = "virtual-1",
         parentTaskId = parentTaskId,
@@ -115,7 +117,12 @@ internal class NestSpaceSdkAgent(
                     config,
                     ChatUsageSink { usage, purpose ->
                         TokenUsageStore.get(registry.context)
-                            .record(config, usage, kind = purpose)
+                            .record(
+                                config,
+                                usage,
+                                kind = purpose,
+                                sessionId = sessionId
+                            )
                         metrics?.recordRequest(usage)
                     }
                 )
@@ -127,7 +134,6 @@ internal class NestSpaceSdkAgent(
                 chatService = service,
                 config = AgentRuntimeConfig(
                     maxToolRounds = maxToolRounds(),
-                    contextBudgetTokens = config.contextTokens,
                     maxParallelTools = 1
                 ),
                 toolExecutor = AgentToolExecutor(listOf(toolHook())),
@@ -167,7 +173,7 @@ internal class NestSpaceSdkAgent(
         )
         val context = AgentRunContext(
             sessionId = sessionId,
-            ownerId = sessionId,
+            ownerId = ownerId,
             parentTaskId = parentTaskId,
             displayMode = displayMode.api,
             invocationSource = "assistant",
@@ -187,6 +193,7 @@ internal class NestSpaceSdkAgent(
         var nextInput = command
         while (true) {
             val result = session.run(nextInput, eventSink())
+            onHistory?.invoke(result.messages)
 
             if (result.isSuccess) {
                 val resultHistory = if (result.output.isBlank()) {
@@ -550,17 +557,8 @@ internal class NestSpaceSdkAgent(
         messages: List<AgentChatMessage>,
         instruction: String
     ): String? {
-        val summaryMessages = messages.toMutableList().apply {
-            add(userMessage(instruction))
-        }
+        val summaryMessages = messages + userMessage(instruction)
         val summaryTokens = maxOf(config.maxTokens, 2_048).coerceAtMost(8_192)
-        ContextCompressor.compact(
-            messages = summaryMessages,
-            systemPrompt = systemPrompt,
-            tools = emptyList(),
-            maxOutputTokens = summaryTokens,
-            budgetTokens = config.contextTokens
-        )
         return try {
             service.chat(
                 AgentChatOptions(

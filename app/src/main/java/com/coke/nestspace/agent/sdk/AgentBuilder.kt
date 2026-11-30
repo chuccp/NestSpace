@@ -23,7 +23,6 @@ class AgentBuilder {
     private var chatService: AgentChatService? = null
     private var chatOptions = AgentChatOptions()
     private var maxToolRounds = 8
-    private var contextBudgetTokens: Int? = null
     private var maxParallelTools = 1
     private var runTimeoutMillis: Long? = null
     private var customToolExecutor: AgentToolExecutor? = null
@@ -139,10 +138,6 @@ class AgentBuilder {
         maxToolRounds = value
     }
 
-    fun contextBudgetTokens(value: Int) {
-        contextBudgetTokens = value
-    }
-
     fun maxParallelTools(value: Int) {
         maxParallelTools = value
     }
@@ -176,7 +171,6 @@ class AgentBuilder {
         } ?: AgentInstructionProvider.Empty
         features(document.features)
         maxToolRounds(document.runtime.maxToolRounds)
-        contextBudgetTokens = document.runtime.contextBudgetTokens
         maxParallelTools(document.runtime.maxParallelTools)
         runTimeoutMillis = document.runtime.runTimeoutMillis
         chatOptions = AgentChatOptions(
@@ -212,7 +206,6 @@ class AgentBuilder {
             chatService = service,
             config = AgentRuntimeConfig(
                 maxToolRounds = maxToolRounds,
-                contextBudgetTokens = contextBudgetTokens,
                 maxParallelTools = maxParallelTools,
                 runTimeoutMillis = runTimeoutMillis
             ),

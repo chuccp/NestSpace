@@ -13,7 +13,7 @@ Agent SDK 是一套业务无关的“空房子”：
 
 - 定义 Agent、对话、工具、事件、任务和能力契约；
 - 提供可运行的工具调用循环；
-- 提供多轮 Session、自动上下文压缩、运行取消/超时和可重放事件流；
+- 提供多轮 Session、运行取消/超时和可重放事件流；
 - 提供有上限的工具并发、结构化附件、错误分类和版本化配置；
 - 提供 Token 估算、Usage 记录、运行指标和资源释放；
 - 提供通用记忆、技能、知识和异步任务能力；
@@ -42,7 +42,6 @@ agent/sdk/
   AgentCapability.kt
   AgentApproval.kt
   AgentLaneScheduler.kt
-  ContextCompressor.kt
   TokenEstimator.kt
   RecordingAgentChatService.kt
   RunMetrics.kt
@@ -481,14 +480,9 @@ SDK 会把连续 User 消息合并，避免 Anthropic 等协议出现不合法�
 
 ## 13. 上下文与资源
 
-`ContextCompressor` 提供确定性上下文压缩：
-
-- `DefaultAgentRuntime` 在每次模型调用前按 `contextBudgetTokens` 自动执行；
-- 不拆散工具调用/结果；
-- 不截断用户消息；
-- 旧工具结果和旧助手文本按级别缩短；
-- 最近步骤保持完整；
-- 支持预算判断和 Token 估算。
+SDK 不截断、不压缩调用方传入的历史。持久化 Session 的上下文判断与压缩由
+`AgentSessionHost` 和唯一允许的 `SummaryCompressor` 负责；SDK 只按宿主提供的历史
+执行模型和工具循环。这样 SDK 保持业务无关，也不会 silently 丢弃消息。
 
 工具并发由 `AgentRuntimeConfig.maxParallelTools` 控制。并发调用仍按模型原始调用
 顺序回填 ToolResult，事件序号保持单调，完成事件按真实完成顺序发出。
@@ -514,9 +508,9 @@ App 通过适配器连接 SDK：
 
 主 Agent、Worker 和独立读屏 Agent 都通过同一个
 `LlmAgentRuntime → NestSpaceSdkAgent → DefaultAgentRuntime` 路径运行。实际模型循环、
-Session、自动上下文压缩、ToolExecutor、Tool 并发、事件、取消、超时和错误分类均由
-SDK 负责；App 只提供 Android 工具处理器、容器操作、插件、人机确认、知识包、持久化
-和 UI 展示。
+Session、ToolExecutor、Tool 并发、事件、取消、超时和错误分类均由 SDK 负责；App
+负责 Android 工具处理器、容器操作、插件、人机确认、知识包、SQLite 持久化、
+`SummaryCompressor` 和 UI 展示。
 
 插件的前置模型 Hook 通过 `beforeModelDecision` 映射为继续、直接回答或阻断；
 插件 Tool Hook 映射为 SDK `AgentToolExecutionHook`。所有模型可见工具都先转换为
@@ -552,7 +546,7 @@ SDK 负责；App 只提供 Android 工具处理器、容器操作、插件、人
 | 运行生命周期 | `AgentRunHandle`、取消、超时、Run ID、最终事件 |
 | 事件流 | 单调序号、历史回放、多订阅、序列快照 |
 | Runtime Hook | beforeRun、beforeModel、afterModel、completed/failed/cancelled |
-| 自动上下文压缩 | 每次模型调用前按预算执行，不修改调用方输入 |
+| 上下文边界 | 不截断调用方历史；压缩由宿主 Session 管理 |
 | 结构化附件 | 图片、文件、引用和 MODEL/USER/BOTH 路由 |
 | 多 Provider | Registry 路由、默认 Provider、按 Provider 判断视觉能力 |
 | 工具管线 | 确认、Hook、超时、重试、轮询、有限并发、异常归一化 |
@@ -578,7 +572,7 @@ SDK 包当前包含 88 个单元测试，覆盖：
 - 多轮工具调用；
 - 参数透传和策略过滤；
 - 文本流、工具异常、轮次上限、模型失败和取消；
-- 上下文压缩和 Token 估算；
+- Token 估算；
 - 运行指标和资源释放；
 - 分车道调度；
 - 记忆存储、敏感信息、原话校验和排序；
@@ -597,12 +591,12 @@ SDK 包当前包含 88 个单元测试，覆盖：
 - Session 串行化、历史提交和失败隔离；
 - 运行取消、超时、事件序号和事件回放；
 - Runtime Hook 请求/响应改写和生命周期失败；
-- 自动上下文压缩与输入不可变性；
+- 历史输入不可变性；
 - 有限工具并发、结果顺序和附件 audience；
 - Provider 路由与 Provider 级视觉能力；
 - 配置 JSON 往返、版本校验和 Builder 应用。
 
-当前 App 测试总数：327。
+当前 App 测试总数：320。
 
 验证命令：
 

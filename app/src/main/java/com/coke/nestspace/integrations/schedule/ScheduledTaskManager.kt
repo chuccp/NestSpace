@@ -16,7 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.coke.nestspace.MainActivity
 import com.coke.nestspace.R
-import com.coke.nestspace.agent.AssistantConversation
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.data.AppSettingsEvents
 import com.coke.nestspace.data.SecureStore
 import com.coke.nestspace.core.i18n.AppLanguage
@@ -258,16 +258,16 @@ class ScheduledTaskManager(context: Context) {
         else cancel(task.id)
         AppSettingsEvents.notifyChanged()
 
-        val accepted = AssistantConversation.submit(
+        val accepted = AgentSessionHost.submit(
             appContext,
             task.goal,
             queueIfBusy = true,
             origin = com.coke.nestspace.data.AgentMessage.Origin.SCHEDULED
         ) { outcome, answer ->
             val status = when (outcome) {
-                AssistantConversation.RunOutcome.COMPLETED -> "done"
-                AssistantConversation.RunOutcome.CANCELLED -> "cancelled"
-                AssistantConversation.RunOutcome.FAILED -> "failed"
+                AgentSessionHost.RunOutcome.COMPLETED -> "done"
+                AgentSessionHost.RunOutcome.CANCELLED -> "cancelled"
+                AgentSessionHost.RunOutcome.FAILED -> "failed"
             }
             finish(task.id, status, answer.orEmpty())
         }

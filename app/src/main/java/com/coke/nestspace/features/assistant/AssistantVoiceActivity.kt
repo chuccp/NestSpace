@@ -85,12 +85,13 @@ import com.coke.nestspace.container.control.ContainerUiClient
 import com.coke.nestspace.features.browser.BrowserSession
 import com.coke.nestspace.design.components.FrameSpinner
 import com.coke.nestspace.MainActivity
-import com.coke.nestspace.agent.AssistantConversation
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.data.LlmConfigStore
 import com.coke.nestspace.features.navigation.ModelSettingsNavigation
 import com.coke.nestspace.features.agent.UserGateHost
 import com.coke.nestspace.features.agent.DownloadProgressCard
 import com.coke.nestspace.features.agent.ModelDisconnectedIcon
+import com.coke.nestspace.features.speech.AssistantSpeech
 import com.coke.nestspace.data.AgentMessage
 import com.coke.nestspace.agent.task.OperationTaskRegistry
 import com.coke.nestspace.design.theme.VirtualTheme
@@ -110,7 +111,7 @@ import org.vosk.android.SpeechService
  * The text field is hidden until the user taps the keyboard control. Voice
  * recognition starts automatically, final speech results are submitted
  * without an extra tap, and the sheet stays open for follow-up turns.
- * Messages and LLM history live in [AssistantConversation], shared with the
+ * Messages and LLM history live in [AgentSessionHost], shared with the
  * assistant tab.
  */
 class AssistantVoiceActivity : ComponentActivity() {
@@ -149,7 +150,7 @@ class AssistantVoiceActivity : ComponentActivity() {
         }
         setContent {
             VirtualTheme(darkTheme = true, dynamicColor = false) {
-                val messages by AssistantConversation.messages.collectAsState()
+                val messages by AgentSessionHost.messages.collectAsState()
                 AssistantVoiceScreen(
                     messages = messages,
                     busy = busy,
@@ -168,7 +169,7 @@ class AssistantVoiceActivity : ComponentActivity() {
                         input = it
                     },
                     onSend = { submitInput() },
-                    onStop = { AssistantConversation.cancel() },
+                    onStop = { AgentSessionHost.cancel() },
                     onToggleListening = { toggleListening() },
                     onToggleInput = { toggleInput() },
                     onConfigureModel = { openModelSettings() },
@@ -182,7 +183,7 @@ class AssistantVoiceActivity : ComponentActivity() {
         val initialPrompt = intent?.getStringExtra(EXTRA_INITIAL_PROMPT)
         if (savedInstanceState == null && !initialPrompt.isNullOrBlank()) {
             intent?.removeExtra(EXTRA_INITIAL_PROMPT)
-            AssistantConversation.submit(
+            AgentSessionHost.submit(
                 context = this,
                 command = initialPrompt,
                 queueIfBusy = true
@@ -190,7 +191,7 @@ class AssistantVoiceActivity : ComponentActivity() {
         }
 
         lifecycleScope.launch {
-            AssistantConversation.busy.collect { value ->
+            AgentSessionHost.busy.collect { value ->
                 busy = value
                 if (value) {
                     status = AppLanguage.tr("正在思考…", "Thinking…")
@@ -329,6 +330,7 @@ class AssistantVoiceActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        AssistantSpeech.stop()
         stopListening(cancel = true)
         // The sheet may be paused by another app/container rather than
         // destroyed; don't keep the dot hidden behind someone else's UI.
@@ -528,6 +530,7 @@ class AssistantVoiceActivity : ComponentActivity() {
     private fun startListening() {
         val service = speechService ?: return
         if (isListening) return
+        AssistantSpeech.stop()
         val started = runCatching {
             service.startListening(VoskListener())
         }.getOrDefault(false)
@@ -582,8 +585,8 @@ class AssistantVoiceActivity : ComponentActivity() {
         userEdited = false
         // submit() flips busy synchronously, so capture the prior state: a
         // failed/instant run must not leave the "queued" label behind.
-        val wasBusy = AssistantConversation.busy.value
-        if (!AssistantConversation.submit(this, text)) {
+        val wasBusy = AgentSessionHost.busy.value
+        if (!AgentSessionHost.submit(this, text)) {
             status = AppLanguage.tr(
                 "发送失败，请重试",
                 "Could not send; try again"

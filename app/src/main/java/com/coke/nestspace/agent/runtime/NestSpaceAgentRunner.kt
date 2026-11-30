@@ -5,12 +5,13 @@ import com.coke.nestspace.agent.AssistantTaskCoordinator
 import com.coke.nestspace.agent.LlmAgentRuntime
 import com.coke.nestspace.agent.definitions.NestSpaceAgents
 import com.coke.nestspace.agent.sdk.AgentKey
+import com.coke.nestspace.agent.session.AgentSessionHost
 import com.coke.nestspace.agent.tools.ContainerDisplayMode
 import com.coke.nestspace.agent.tools.ToolRegistry
 import com.coke.nestspace.core.i18n.AppLanguage
 
 internal object NestSpaceAgentRunner {
-    const val LOCAL_OWNER = "local-llm"
+    val LOCAL_OWNER: String get() = AgentSessionHost.localOwnerId
 
     fun runtime(
         registry: ToolRegistry,

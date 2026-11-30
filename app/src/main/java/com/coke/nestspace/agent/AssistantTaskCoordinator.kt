@@ -12,6 +12,7 @@ import com.coke.nestspace.agent.memory.SkillStore
 import com.coke.nestspace.integrations.service.AssistantTaskForegroundService
 import com.coke.nestspace.features.speech.AssistantSpeech
 import com.coke.nestspace.features.speech.TtsSettings
+import com.coke.nestspace.features.assistant.FloatingDotOverlay
 import com.coke.nestspace.agent.task.OperationTaskRegistry
 import com.coke.nestspace.agent.tools.ContainerDisplayMode
 import com.coke.nestspace.agent.tools.ToolRegistry
@@ -20,6 +21,8 @@ import com.coke.nestspace.agent.runtime.NestSpaceAgentRunner
 import com.coke.nestspace.agent.sdk.AgentKey
 import com.coke.nestspace.agent.sdk.AgentLane
 import com.coke.nestspace.agent.sdk.AgentLaneScheduler
+import com.coke.nestspace.agent.session.AgentSessionHost
+import com.coke.nestspace.agent.session.AgentSessionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +36,7 @@ import java.util.ArrayDeque
 import java.util.UUID
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Process-wide scheduler for independent assistant-worker and screen-reader agents.
@@ -47,6 +51,7 @@ object AssistantTaskCoordinator {
     internal const val TASK_KIND = "assistant_worker"
     data class TaskView(
         val id: String,
+        val sessionId: String?,
         val goal: String,
         val source: String,
         val requestId: String?,
@@ -62,6 +67,7 @@ object AssistantTaskCoordinator {
         val idleMilliseconds: Long,
         val result: String?,
         val error: String?,
+        val execution: List<AgentMessage>,
         val createdAt: Long,
         val startedAt: Long,
         val finishedAt: Long,
@@ -75,6 +81,8 @@ object AssistantTaskCoordinator {
 
     private data class WorkerTask(
         val id: String,
+        val sessionId: String,
+        val creatorSessionId: String?,
         val ownerId: String,
         val goal: String,
         val displayMode: ContainerDisplayMode,
@@ -89,6 +97,7 @@ object AssistantTaskCoordinator {
         var lastProgress: String = "",
         var runCount: Int = 0,
         var runId: String = "",
+        val execution: CopyOnWriteArrayList<AgentMessage> = CopyOnWriteArrayList(),
         val instructions: ArrayDeque<String> = ArrayDeque()
     )
 
@@ -111,7 +120,8 @@ object AssistantTaskCoordinator {
         requestId: String? = null,
         source: String = "assistant",
         displayTitle: String? = null,
-        agentKey: AgentKey = NestSpaceAgents.workerKey
+        agentKey: AgentKey = NestSpaceAgents.workerKey,
+        creatorSessionId: String? = null
     ): EnqueueResult {
         val cleanGoal = goal.trim()
         if (cleanGoal.isEmpty()) {
@@ -166,8 +176,24 @@ object AssistantTaskCoordinator {
         // from the coordinating agent.
         val workerSteps = config.maxToolRounds
             .coerceIn(LlmConfig.MIN_TOOL_ROUNDS, LlmConfig.MAX_TOOL_ROUNDS)
+        val session = if (agentKey == NestSpaceAgents.screenReaderKey) {
+            AgentSessionHost.createScreenReaderSession(
+                app,
+                snapshot.id,
+                snapshot.title
+            )
+        } else {
+            AgentSessionHost.createWorkerSession(
+                app,
+                snapshot.id,
+                creatorSessionId,
+                snapshot.title
+            )
+        }
         val task = WorkerTask(
             id = snapshot.id,
+            sessionId = session.sessionId,
+            creatorSessionId = creatorSessionId,
             ownerId = ownerId,
             goal = fullGoal,
             displayMode = displayMode,
@@ -175,6 +201,11 @@ object AssistantTaskCoordinator {
             source = source,
             agentKey = agentKey,
             lane = NestSpaceAgents.require(agentKey).lane
+        )
+        AgentSessionHost.appendSessionCommand(
+            session.sessionId,
+            cleanGoal,
+            requestId ?: snapshot.id
         )
         records[task.id] = task
         OperationTaskRegistry.setCancelCallback(task.id) {
@@ -190,6 +221,7 @@ object AssistantTaskCoordinator {
                     AppLanguage.tr("等待前一个任务完成", "Waiting for the previous task")
                 }
             )
+            AgentSessionHost.updateSessionState(task.sessionId, AgentSessionState.QUEUED)
             scheduler.enqueue(task.lane, task.id)
             startNextLocked(app, registry, task.lane)
         }
@@ -295,6 +327,7 @@ object AssistantTaskCoordinator {
                 OperationTaskRegistry.State.RUNNING,
                 AppLanguage.tr("继续执行任务", "Resuming task")
             )
+            AgentSessionHost.updateSessionState(task.sessionId, AgentSessionState.RUNNING)
             launchLocked(context.applicationContext, registry, task)
         }
         return view(taskId)
@@ -347,6 +380,7 @@ object AssistantTaskCoordinator {
                     AppLanguage.tr("任务开始执行", "Task started")
                 }
             )
+            AgentSessionHost.updateSessionState(task.sessionId, AgentSessionState.RUNNING)
             launchLocked(context, registry, task)
             return
         }
@@ -376,6 +410,10 @@ object AssistantTaskCoordinator {
                                 "Paused; waiting for the user"
                             )
                         )
+                        AgentSessionHost.updateSessionState(
+                            task.sessionId,
+                            AgentSessionState.WAITING_FOR_USER
+                        )
                     }
                 } else {
                     withContext(NonCancellable) {
@@ -401,6 +439,16 @@ object AssistantTaskCoordinator {
                     if (current?.state == OperationTaskRegistry.State.PAUSED) {
                         markActiveLocked(task)
                     } else {
+                        AgentSessionHost.updateSessionState(
+                            task.sessionId,
+                            when (current?.state) {
+                                OperationTaskRegistry.State.FAILED ->
+                                    AgentSessionState.FAILED
+                                OperationTaskRegistry.State.CANCELLED ->
+                                    AgentSessionState.CANCELLED
+                                else -> AgentSessionState.IDLE
+                            }
+                        )
                         if (current?.state == OperationTaskRegistry.State.CANCELLING) {
                             OperationTaskRegistry.markCancelled(
                                 task.id,
@@ -415,6 +463,12 @@ object AssistantTaskCoordinator {
                 (terminalSnapshot ?: OperationTaskRegistry.status(task.id))?.let {
                     publishWorkerResult(task, it)
                     AssistantTaskNotifications.notifyTerminal(context, it)
+                    if (task.source == "assistant" &&
+                        it.state != OperationTaskRegistry.State.CANCELLED &&
+                        !FloatingDotOverlay.isAssistantPageVisible()
+                    ) {
+                        FloatingDotOverlay.recordUnreadTask(context)
+                    }
                     if (task.source == "assistant" &&
                         it.state == OperationTaskRegistry.State.SUCCEEDED
                     ) {
@@ -442,6 +496,7 @@ object AssistantTaskCoordinator {
     }
 
     private fun speakResult(context: Context, result: String?) {
+        if (!FloatingDotOverlay.isAssistantPageVisible()) return
         val text = result?.trim().orEmpty()
         if (text.isEmpty()) return
         val config = TtsSettings.load(context)
@@ -477,10 +532,17 @@ object AssistantTaskCoordinator {
                 AppLanguage.tr("后台任务已取消：$title", "Background task cancelled: $title")
             else -> AppLanguage.tr("后台任务没有完成：$title", "Background task failed: $title")
         }
-        AssistantConversation.reportFromWorker(
-            text = message,
-            isError = snapshot.state == OperationTaskRegistry.State.FAILED
+        val uiMessage = AgentMessage(
+            role = if (snapshot.state == OperationTaskRegistry.State.FAILED) {
+                AgentMessage.Role.ERROR
+            } else {
+                AgentMessage.Role.AGENT
+            },
+            text = message
         )
+        task.creatorSessionId?.let { creator ->
+            AgentSessionHost.appendSessionMessage(creator, uiMessage)
+        }
     }
 
     @SuppressLint("StaticFieldLeak")
@@ -515,15 +577,31 @@ object AssistantTaskCoordinator {
                 append(task.lastProgress.ifBlank { "<none>" })
             }
         }
+        val history = AgentSessionHost.prepareHistoryForSession(
+            context = app,
+            config = task.config,
+            sessionId = task.sessionId,
+            currentInput = command,
+            memoryContext = memoryContext,
+            skillIndex = skillIndex,
+            workerContext = null
+        )
+        var finalRawHistory: List<com.coke.nestspace.agent.sdk.AgentChatMessage>? = null
         val trace = runtime.run(
             config = task.config,
             command = command,
-            sessionId = "assistant-task-${task.id}-${task.runId}",
+            sessionId = task.sessionId,
+            ownerId = task.ownerId,
             parentTaskId = task.id,
             displayMode = task.displayMode,
+            history = history,
             memoryContext = memoryContext,
             skillIndex = skillIndex,
             onToolCall = { name, _ ->
+                task.execution += AgentMessage(
+                    AgentMessage.Role.TOOL,
+                    "$name -> running"
+                )
                 OperationTaskRegistry.progress(
                     task.id,
                     percent = null,
@@ -531,6 +609,7 @@ object AssistantTaskCoordinator {
                 )
             },
             onMessage = { message ->
+                task.execution += message
                 if (message.role != AgentMessage.Role.USER) {
                     val summary = message.text.trim().take(800)
                     if (summary.isNotBlank()) {
@@ -543,6 +622,7 @@ object AssistantTaskCoordinator {
                     }
                 }
             },
+            onHistory = { finalRawHistory = it },
             steeringProvider = {
                 synchronized(lock) {
                     buildList {
@@ -552,6 +632,12 @@ object AssistantTaskCoordinator {
                     }
                 }
             }
+        )
+        AgentSessionHost.persistRunHistory(
+            task.sessionId,
+            history,
+            finalRawHistory.orEmpty(),
+            command
         )
         trace.lastOrNull { it.role == AgentMessage.Role.ERROR }?.let {
             throw IllegalStateException(it.text)
@@ -632,6 +718,7 @@ object AssistantTaskCoordinator {
         )
         return TaskView(
             id = snapshot.id,
+            sessionId = records[taskId]?.sessionId,
             goal = snapshot.title,
             source = inferredSource(snapshot),
             requestId = snapshot.requestId,
@@ -647,6 +734,7 @@ object AssistantTaskCoordinator {
             idleMilliseconds = snapshot.idleMilliseconds,
             result = snapshot.result,
             error = snapshot.error,
+            execution = records[taskId]?.execution?.toList().orEmpty(),
             createdAt = snapshot.createdAt,
             startedAt = snapshot.createdAt,
             finishedAt = snapshot.finishedAt,
