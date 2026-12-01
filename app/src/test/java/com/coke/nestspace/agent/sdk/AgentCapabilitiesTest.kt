@@ -154,9 +154,11 @@ class AgentCapabilitiesTest {
         val controller = RecordingTaskController()
         val target = AgentKey("worker")
         val capability = AgentTaskCapability(controller, target)
-        assertTrue(capability.instructions().contains("before any web or app operation"))
-        assertTrue(capability.instructions().contains("Do not probe"))
+        assertTrue(capability.instructions().contains("before any background web or app operation"))
+        assertTrue(capability.instructions().contains("Do not probe those information tasks"))
+        assertTrue(capability.instructions().contains("pure viewing/use"))
         val spawn = capability.tools().single { it.descriptor.name == "spawn_agent" }
+        assertTrue(spawn.descriptor.description.contains("Do not delegate pure viewing/use"))
         val result = spawn.handler.execute(
             context.copy(attributes = mapOf("source" to "assistant")),
             AgentToolCall(

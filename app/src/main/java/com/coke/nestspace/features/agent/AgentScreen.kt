@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -334,10 +335,12 @@ internal fun AgentScreen(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeVersion by remember { mutableStateOf(0) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
+                    resumeVersion += 1
                     FloatingDotOverlay.setAssistantPageVisible(context, true)
                     HeadlessMirrorWindow.setAssistantVisible(true)
                 }
@@ -348,6 +351,7 @@ internal fun AgentScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            resumeVersion += 1
             FloatingDotOverlay.setAssistantPageVisible(context, true)
             HeadlessMirrorWindow.setAssistantVisible(true)
         }
@@ -393,6 +397,17 @@ internal fun AgentScreen(
             it.role == AgentMessage.Role.TOOL
     }
     val showWelcome = !hasConversationContent && !conversationBusy
+    LaunchedEffect(
+        viewedAgentSession?.sessionId,
+        resumeVersion,
+        hasConversationContent
+    ) {
+        if (!hasConversationContent) return@LaunchedEffect
+        followLatest = true
+        val itemCount = snapshotFlow { listState.layoutInfo.totalItemsCount }
+            .first { it > 0 }
+        listState.scrollToItem(itemCount - 1)
+    }
     val visibleDownloads = downloads.filter {
         it.taskId == null ||
             (it.taskId !in inlineTaskIds && it.taskId !in mcpTaskIds)

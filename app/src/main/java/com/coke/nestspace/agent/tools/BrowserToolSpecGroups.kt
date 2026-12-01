@@ -21,7 +21,9 @@ internal fun BrowserTools.browserNavigationToolSpecs(context: Context): List<Too
             description = "Open a URL in the built-in browser. It creates a NEW tab by default and " +
                 "runs headless (no browser window), so several pages can stay open at once. " +
                 "Pass tab_id to navigate an existing tab, or new_tab=false to reuse the active " +
-                "tab. Set headless=false to show the browser UI. Non-URL text becomes a Bing search.",
+                "tab. Assistant-launched tabs remain headless and appear in the in-app preview; " +
+                "never set headless=false just to make that preview visible. Only an explicit " +
+                "external MCP request may show the full browser UI. Non-URL text becomes a Bing search.",
             inputSchema = toolSchema(
                 "url" to "string",
                 "headless" to "boolean",
@@ -33,7 +35,10 @@ internal fun BrowserTools.browserNavigationToolSpecs(context: Context): List<Too
             maxWaitMs = 1_500L
         ) { args, ctx ->
             val url = BrowserSession.normalizeInput(args.optString("url"))
-            val headless = args.optBoolean("headless", true)
+            val headless = effectiveHeadless(
+                caller = ctx.caller,
+                requested = args.optBoolean("headless", true)
+            )
             val newTab = args.optBoolean("new_tab", true)
             val requestedTab = tabIdArg(args)
             val waitMs = args.optInt("wait_ms", 15_000).coerceIn(0, 60_000)
@@ -478,6 +483,9 @@ internal fun BrowserTools.browserNavigationToolSpecs(context: Context): List<Too
             }
         },
     )
+
+internal fun effectiveHeadless(caller: Caller, requested: Boolean): Boolean =
+    caller == Caller.LOCAL_AGENT || requested
 
 internal fun BrowserTools.browserDownloadToolSpecs(context: Context): List<ToolSpec> = listOf(
         ToolSpec(

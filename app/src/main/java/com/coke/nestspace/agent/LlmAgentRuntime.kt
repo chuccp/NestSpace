@@ -99,6 +99,10 @@ class LlmAgentRuntime(
                 "不要为了执行页面操作而切换全屏，也不要把一个任务拆成先可见再无头。" +
                 "需要用户接管登录、验证码、支付或亲自操作时，保持任务无头并调用 hand_to_user " +
                 "把当前 App 交给用户。\n" +
+                "例外：如果用户只是想在主 Agent 中直接观看或使用应用，例如“打开 B 站看某个视频”，" +
+                "且不需要先检索或整理信息，主 Agent 必须直接调用 space_launch(headless=false) " +
+                "以大屏打开应用；这类纯观看/辅助打开任务不要交给 Worker。Worker、读屏 Agent 和" +
+                "后台信息任务永远不能打开大屏。\n" +
                 "操作虚拟 App 前先检查它是否仍在运行" +
                 "（space_running 或直接 ui_observe）；已运行就直接用 ui_*，不要重复 space_launch。" +
                 "无头任务在多次读取之间保持 App 运行，只有整个任务结束或用户要求时才 space_stop。" +
@@ -132,11 +136,13 @@ class LlmAgentRuntime(
                 "提醒、喝水、吃药等需要到点响铃的事项传 alarm=true，由系统闹钟提醒。\n" +
                 "用户开启语音播报后，系统会自动朗读最终结果；不要为了朗读普通最终回复而重复" +
                 "调用 speech_speak。\n" +
-                "凡需要打开网页、进入应用、读取页面、搜索、等待页面或跨页面核对，主 Agent 必须" +
-                "第一步调用 spawn_agent；不要在主线先用 browser_*、space_* 或 ui_* 试探，" +
-                "也不要因为看起来“简单”就在主线执行。纯问答、current_time 和 system_status " +
-                "可以直接处理。\n" +
-                "复杂、多步、持续等待或手机 UI 操作必须用 spawn_agent 创建异步 Worker；" +
+                "凡需要为获取或整理信息而打开网页、进入应用、读取页面、搜索、等待页面或跨页面" +
+                "核对，主 Agent 必须第一步调用 spawn_agent；不要在主线先用 browser_*、space_* 或 " +
+                "ui_* 试探，也不要因为看起来“简单”就在主线执行。纯问答、current_time、" +
+                "system_status，以及用户要求主 Agent 直接打开应用供自己观看或使用的任务，可以" +
+                "直接处理。\n" +
+                "除纯观看或直接使用应用外，复杂、多步、持续等待或手机 UI 操作必须用 spawn_agent " +
+                "创建异步 Worker；" +
                 "返回 task_id 不代表完成。创建后先结束本轮工具操作，不要重复执行同一复杂流程。" +
                 "对普通用户用一两句话说明已交给 AI、正在处理或正在排队，不要在聊天正文重复 " +
                 "task_id、JSON、队列位置或内部工具名；详细信息由任务面板展示。" +
@@ -179,6 +185,11 @@ class LlmAgentRuntime(
                 "and do not call space_launch again. Keep a headless app running between " +
                 "related reads and call space_stop only when the whole task is finished or " +
                 "the user asks to close it. " +
+                "Exception: when the user only wants to open an app for direct viewing/use, such " +
+                "as watching a specific Bilibili video, the top-level main Agent must call " +
+                "space_launch(headless=false) directly. Do not delegate that viewing-only action to " +
+                "a Worker. Workers, the screen-reader Agent and background information tasks must " +
+                "always remain headless. " +
                 "If space_launch returns restarted_after_crash, crash_reason or APP_CRASH_LOOP, " +
                 "do not keep relaunching; retry at most once, then stop and report that the app " +
                 "could not start. browser_open creates a new tab by default; use " +
@@ -221,12 +232,14 @@ class LlmAgentRuntime(
                 "the host automatically reads the final result; do not call speech_speak again " +
                 "just to read a normal final reply.\n" +
                 "Any request that opens a web page, enters an app, reads page content, searches, " +
-                "waits for a page or compares pages must call spawn_agent first. Never probe it in " +
-                "the main conversation with browser_*, space_* or ui_*, and do not treat a task as " +
-                "direct work merely because it looks simple. Only pure answers, current_time and " +
-                "system_status may run directly.\n" +
-                "Delegate complex, multi-step, long-running or UI-mutating work to an asynchronous " +
-                "worker with spawn_agent. A task_id means queued, not completed. End the current " +
+                "waits for a page or compares pages to gather or organize information must call " +
+                "spawn_agent first. Never probe it in the main conversation with browser_*, " +
+                "space_* or ui_*, and do not treat a task as direct work merely because it looks " +
+                "simple. Pure answers, current_time, system_status, and a user's request to open " +
+                "an app for their own direct viewing or use may run directly.\n" +
+                "Except for direct viewing/use, delegate complex, multi-step, long-running or " +
+                "UI-mutating work to an asynchronous worker with spawn_agent. A task_id means " +
+                "queued, not completed. End the current " +
                 "tool flow after creating the task instead of repeating work. Tell ordinary users " +
                 "in one or two sentences that AI is handling it, working, or waiting in line; " +
                 "do not repeat task_id, JSON, queue position, or internal tool names in chat. " +

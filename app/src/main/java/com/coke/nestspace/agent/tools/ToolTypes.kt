@@ -24,20 +24,6 @@ enum class ContainerDisplayMode(val api: String) {
 
 internal enum class AssistantPresentation { VISIBLE, HEADLESS }
 
-/**
- * Presentation policy for virtual apps driven by the in-app assistant.
- *
- * AUTO always uses the mirror. A visible app is reserved for an explicit
- * display override or a user takeover; wording such as "open" or "search"
- * must never promote an assistant-controlled app to full screen.
- */
-internal fun assistantPresentation(displayMode: ContainerDisplayMode): AssistantPresentation =
-    if (displayMode == ContainerDisplayMode.VISIBLE) {
-        AssistantPresentation.VISIBLE
-    } else {
-        AssistantPresentation.HEADLESS
-    }
-
 data class ToolContext(
     val sessionId: String,
     val caller: Caller,
@@ -45,15 +31,36 @@ data class ToolContext(
     /** Stable task owner; unlike sessionId it survives reconnect for the same client. */
     val ownerId: String = sessionId,
     val parentTaskId: String? = null,
-    /** AUTO keeps the normal policy; MCP can force an off-screen, mirror or visible launch. */
+    /** AUTO keeps the normal policy; only the top-level main Agent may request visible. */
     val displayMode: ContainerDisplayMode = ContainerDisplayMode.AUTO,
     /** Guides already shown in this run, so the same app/site guide is not injected twice. */
     val seenKnowledge: MutableSet<String> = mutableSetOf(),
     /** User turns in this run; mutable so steering turns are visible to later tool calls. */
     val userUtterances: List<String> = emptyList(),
+    /** Agent identity that owns this tool call; null for non-Agent callers. */
+    val agentKey: String? = null,
     /** Called when the agent reads a skill; used to track that skill's outcomes. */
     val onSkillUsed: ((String) -> Unit)? = null
 )
+
+internal fun canOpenAppFullscreen(context: ToolContext): Boolean =
+    context.caller == Caller.USER ||
+        (context.caller == Caller.LOCAL_AGENT && context.agentKey == "main")
+
+/**
+ * Preserve a main Agent's explicitly opened visible app during follow-up UI
+ * actions. Other agents always return to the headless mirror.
+ */
+internal fun assistantPresentation(
+    context: ToolContext,
+    currentlyMirrored: Boolean
+): AssistantPresentation = when {
+    !canOpenAppFullscreen(context) -> AssistantPresentation.HEADLESS
+    context.displayMode == ContainerDisplayMode.VISIBLE -> AssistantPresentation.VISIBLE
+    context.displayMode == ContainerDisplayMode.AUTO && !currentlyMirrored ->
+        AssistantPresentation.VISIBLE
+    else -> AssistantPresentation.HEADLESS
+}
 
 data class ToolResult(
     val ok: Boolean,

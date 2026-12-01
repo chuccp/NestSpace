@@ -466,7 +466,7 @@ class ToolRegistry(
         val instanceId = requestedInstance ?: owner?.instanceId ?: return
         val mirrored = ContainerUiClient.isMirrorMode(context, slot)
             ?: (HeadlessMirrorWindow.activeSlot() == slot)
-        val desired = assistantPresentation(ctx.displayMode)
+        val desired = assistantPresentation(ctx, currentlyMirrored = mirrored)
         val offscreen = ctx.displayMode == ContainerDisplayMode.BACKGROUND
         val wantsMirror = desired == AssistantPresentation.HEADLESS
         if (mirrored == wantsMirror) {

@@ -114,12 +114,10 @@ internal fun ToolRegistry.spaceToolSpecs(): List<ToolSpec> = listOf(
             name = "space_launch",
             description = "Launch an app by package name in virtual-1 by default (pass space_id=system " +
                 "for a system app). instance_id is optional; omit it to use the most recently " +
-                "launched instance. Agent and MCP launches always use the assistant's headless " +
-                "square mirror, including searches, taps and other in-app actions. Omit " +
-                "headless or pass true. If the user needs to operate the app directly, launch " +
-                "headless and then call hand_to_user. A headless=false argument from Agent or " +
-                "MCP is ignored unless display_mode=visible. display_mode controls background " +
-                "(off-screen headless), mirror (small headless window), or visible (normal app).",
+                "launched instance. Information gathering and Worker launches always use the " +
+                "assistant's headless square mirror. Only the top-level main Agent may pass " +
+                "headless=false for a direct user-viewing task such as opening an app or video; " +
+                "Worker, screen-reader and MCP launches are forced headless.",
             inputSchema = schema(
                 "space_id" to "string",
                 "package" to "string",
@@ -149,16 +147,15 @@ internal fun ToolRegistry.spaceToolSpecs(): List<ToolSpec> = listOf(
                     )
                 }
                 val requestedActivity = args.optString("activity").takeIf { it.isNotBlank() }
-                // AUTO keeps the assistant/user policy. MCP can force any of
-                // the three presentation modes through display_mode.
+                val canUseVisible = canOpenAppFullscreen(ctx)
                 val requestedVisible = args.has("headless") &&
                     !args.optBoolean("headless", true)
                 val explicitVisible = when (ctx.displayMode) {
-                    ContainerDisplayMode.VISIBLE -> true
+                    ContainerDisplayMode.VISIBLE -> canUseVisible
                     ContainerDisplayMode.BACKGROUND,
                     ContainerDisplayMode.MIRROR -> false
                     ContainerDisplayMode.AUTO ->
-                        requestedVisible && ctx.caller == Caller.USER
+                        requestedVisible && canUseVisible
                 }
                 val headless = !explicitVisible
                 val offscreen =
@@ -320,8 +317,9 @@ internal fun ToolRegistry.spaceToolSpecs(): List<ToolSpec> = listOf(
         ToolSpec(
             name = "space_multi_open",
             description = "Create a new instance in a virtual space and launch it. Each instance has an isolated data directory. " +
-                "Agent and MCP calls always run in the headless square mirror; use " +
-                "hand_to_user when the user must operate it directly.",
+                "Information gathering, Worker, screen-reader and MCP launches always run in the " +
+                "headless square mirror. Only the top-level main Agent may open full screen for " +
+                "direct user viewing.",
             inputSchema = schema(
                 "space_id" to "string",
                 "package" to "string",
@@ -337,14 +335,11 @@ internal fun ToolRegistry.spaceToolSpecs(): List<ToolSpec> = listOf(
                 false, "package is required", errorCode = "INVALID_ARGUMENT"
             )
             val headless = when (ctx.displayMode) {
-                ContainerDisplayMode.VISIBLE -> false
+                ContainerDisplayMode.VISIBLE -> !canOpenAppFullscreen(ctx)
                 ContainerDisplayMode.BACKGROUND,
                 ContainerDisplayMode.MIRROR -> true
-                ContainerDisplayMode.AUTO -> if (ctx.caller == Caller.USER) {
-                    args.optBoolean("headless", true)
-                } else {
-                    true
-                }
+                ContainerDisplayMode.AUTO ->
+                    !canOpenAppFullscreen(ctx) || args.optBoolean("headless", true)
             }
             val offscreen =
                 ctx.displayMode == ContainerDisplayMode.BACKGROUND

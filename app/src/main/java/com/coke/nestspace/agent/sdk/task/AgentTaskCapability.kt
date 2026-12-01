@@ -29,16 +29,20 @@ class AgentTaskCapability(
     )
 
     override fun instructions(): String =
-        "Use spawn_agent before any web or app operation that opens a page, reads page " +
-            "content, searches, waits for a page or compares pages. Do not probe those tasks " +
-            "with direct browser, space or UI tools in the main conversation. The call returns " +
+        "Use spawn_agent before any background web or app operation that opens a page, reads " +
+            "page content, searches, waits for a page or compares pages. Do not probe those " +
+            "information tasks with direct browser, space or UI tools in the main conversation. " +
+            "Do not delegate a pure viewing/use request, such as opening an app to watch a " +
+            "specific video; the top-level main Agent handles it directly. The call returns " +
             "after the task is queued; status is asynchronous."
 
     private fun spawnTool(): AgentTool = AgentTool(
         descriptor = AgentToolDescriptor(
             name = "spawn_agent",
             description = "Create an asynchronous assistant worker task. Complex, " +
-                "multi-step, long-running, or UI-mutating work should be delegated here. " +
+                "multi-step, long-running, UI-mutating or background information work should " +
+                "be delegated here. Do not delegate pure viewing/use tasks such as opening an " +
+                "app to watch a specific video; the top-level main Agent handles those directly. " +
                 "The task is queued and runs sequentially under the assistant task " +
                 "coordinator. This tool returns immediately with task_id. Write title as " +
                 "a concise user-facing task outcome and goal as the complete worker " +

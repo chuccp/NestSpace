@@ -91,6 +91,7 @@ internal class NestSpaceSdkAgent(
         parentTaskId = parentTaskId,
         displayMode = displayMode,
         userUtterances = userUtterances,
+        agentKey = definition.key.value,
         onSkillUsed = onSkillUsed
     )
     private val toolSpecs = AgentToolSettingsAccess.enabledSpecs(

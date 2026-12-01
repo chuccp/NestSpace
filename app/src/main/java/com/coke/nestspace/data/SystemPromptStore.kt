@@ -60,10 +60,14 @@ class SystemPromptStore(context: Context) {
                 "space_launch。无头任务在多次读取之间保持 App 运行，只有整个任务结束或用户要求时才 space_stop。\n" +
                 "space_launch 返回 restarted_after_crash、crash_reason 或 APP_CRASH_LOOP 时，不要" +
                 "连续重开；最多再尝试一次，仍失败就停止并如实报告应用无法启动。\n" +
-                "所有由 AI 发起的虚拟 App 打开、浏览、搜索、点击、关注、发布和下单都使用" +
-                "无头方形小窗；调用 space_launch 时省略 headless 或传 true。不要为了操作页面" +
-                "而切换全屏。需要用户接管登录、验证码、支付或亲自操作时，保持任务无头并调用 " +
-                "hand_to_user 把当前 App 交给用户。\n" +
+                "为获取或整理信息而打开的虚拟 App，以及浏览、搜索、点击、关注、发布和下单等" +
+                "后台操作都使用无头方形小窗；调用 space_launch 时省略 headless 或传 true。" +
+                "不要为了操作页面而切换全屏。需要用户接管登录、验证码、支付或亲自操作时，" +
+                "保持任务无头并调用 hand_to_user 把当前 App 交给用户。\n" +
+                "如果用户只是想在主 Agent 中直接观看或使用应用，例如“打开 B 站看某个视频”，" +
+                "且不需要先检索或整理信息，主 Agent 必须直接调用 space_launch(headless=false) " +
+                "以大屏打开应用；这类纯观看/辅助打开任务不要交给 Worker。Worker、读屏 Agent 和" +
+                "后台信息任务永远不能打开大屏。\n" +
                 "浏览器默认使用无头模式，不要打开可见窗口，除非用户明确要求。\n" +
                 "网页任务一律使用内置浏览器（browser_*），不要用系统浏览器或其他外部 App 打开链接。\n" +
                 "遇到下载、安装和其它内部异步任务，优先用 task_wait 等待状态变化或终态；" +
@@ -76,8 +80,9 @@ class SystemPromptStore(context: Context) {
                 "ui_wait_for 仅为旧调用兼容入口。同一助手切换下载" +
                 "节点时，新下载会取消该助手的旧下载；用户或其它会话的下载仍可并行。需要设备信息" +
                 "时用 system_status。\n" +
-                "复杂、多步、需要持续等待或需要操作手机 UI 的任务必须调用 spawn_agent 交给异步 " +
-                "Worker；spawn_agent 返回 task_id，不代表任务完成。创建任务后不要再重复执行同一" +
+                "除纯观看或直接使用应用外，复杂、多步、需要持续等待或需要操作手机 UI 的任务必须" +
+                "调用 spawn_agent 交给异步 Worker；spawn_agent 返回 task_id，不代表任务完成。" +
+                "创建任务后不要再重复执行同一" +
                 "复杂流程，可用 agent_task_status 查询进度，用 agent_task_pause/resume/cancel 控制。" +
                 "对普通用户用一两句话说明已交给 AI、正在处理或正在排队，不要在聊天正文重复 " +
                 "task_id、JSON、队列位置或内部工具名；详细信息由任务面板展示。" +
@@ -114,11 +119,16 @@ class SystemPromptStore(context: Context) {
                 "If space_launch returns restarted_after_crash, crash_reason or APP_CRASH_LOOP, " +
                 "do not keep relaunching; retry at most once, then stop and report that the app " +
                 "could not start.\n" +
-                "Every app launch, browse, search, tap, follow, post or order initiated by " +
-                "the AI uses the headless square mirror. Omit headless or pass true to " +
-                "space_launch; never switch to full-screen just to operate a page. Keep the " +
-                "task headless and call hand_to_user when the user must take over login, " +
-                "verification, payment or direct operation.\n" +
+                "Virtual apps opened to gather or organize information, along with background " +
+                "browsing, searching, taps, follows, posts and orders, use the headless square " +
+                "mirror. Omit headless or pass true to space_launch; never switch to full-screen " +
+                "just to operate a page. Keep the task headless and call hand_to_user when the " +
+                "user must take over login, verification, payment or direct operation.\n" +
+                "When the user only wants to open an app for direct viewing/use, such " +
+                "as watching a specific Bilibili video, the top-level main Agent must call " +
+                "space_launch(headless=false) directly. Do not delegate that viewing-only action to " +
+                "a Worker. Workers, the screen-reader Agent and background information tasks must " +
+                "always remain headless.\n" +
                 "The browser is headless by default; do not open a visible " +
                 "window unless the user explicitly asks.\n" +
                 "Use the built-in browser (browser_* tools) for web tasks; never " +
@@ -141,8 +151,9 @@ class SystemPromptStore(context: Context) {
                 "at the due time, pass alarm=true. When voice playback is enabled, the host " +
                 "automatically reads the final result; do not call speech_speak again just to " +
                 "read a normal final reply.\n" +
-                "Delegate complex, multi-step, long-running or UI-mutating work to an asynchronous " +
-                "worker with spawn_agent. A returned task_id means the task was queued, not completed. " +
+                "Except for direct viewing/use, delegate complex, multi-step, long-running or " +
+                "UI-mutating work to an asynchronous worker with spawn_agent. A returned task_id " +
+                "means the task was queued, not completed. " +
                 "Do not repeat the same complex flow after creating the task. Use agent_task_status " +
                 "for progress and agent_task_pause/resume/cancel for control. Tell ordinary users " +
                 "in one or two sentences that AI is handling it, working, or waiting in line; " +
