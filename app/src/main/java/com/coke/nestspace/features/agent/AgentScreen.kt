@@ -61,6 +61,7 @@ import com.coke.nestspace.agent.AssistantTaskCoordinator
 import com.coke.nestspace.agent.AssistantTaskPrimaryAction
 import com.coke.nestspace.agent.AssistantTaskUiState
 import com.coke.nestspace.agent.assistantTaskGoalForDisplay
+import com.coke.nestspace.agent.keepsLivePreviewVisible
 import com.coke.nestspace.agent.ChildRunRegistry
 import com.coke.nestspace.container.control.ContainerPreviewCapture
 import com.coke.nestspace.container.control.LivePreview
@@ -246,6 +247,11 @@ internal fun AgentScreen(
     }
     val downloads by BrowserSession.downloadsFlow.collectAsState()
     val operationTasks by OperationTaskRegistry.tasksFlow.collectAsState()
+    val assistantTasks = remember(operationTasks) {
+        AssistantTaskCoordinator.list(source = "assistant")
+    }
+    val workerPreviewActive = assistantTasks.any { it.uiState.keepsLivePreviewVisible }
+    val livePreviewActive = busy || workerPreviewActive
     val mirrorSlot = remember(operationTasks) {
         HeadlessMirrorWindow.activeSlot().takeIf { it >= 0 }
             ?: ContainerProcessPool.lastSlot()
@@ -306,9 +312,11 @@ internal fun AgentScreen(
         }
     }
 
-    LaunchedEffect(liveFrame?.slot, liveFrame?.kind, busy) {
+    LaunchedEffect(liveFrame?.slot, liveFrame?.kind, livePreviewActive) {
         val frame = liveFrame ?: return@LaunchedEffect
-        if (!busy || frame.kind != LivePreview.KIND_CONTAINER) return@LaunchedEffect
+        if (!livePreviewActive || frame.kind != LivePreview.KIND_CONTAINER) {
+            return@LaunchedEffect
+        }
         val slot = frame.slot
         while (isActive) {
             delay(1_500)
@@ -368,9 +376,6 @@ internal fun AgentScreen(
         operationTasks
             .filter { McpTaskClassifier.isMcpTask(it, operationTasks) }
             .mapTo(HashSet()) { it.id }
-    }
-    val assistantTasks = remember(operationTasks) {
-        AssistantTaskCoordinator.list(source = "assistant")
     }
     val runningTaskCount = assistantTasks.count {
         it.uiState == AssistantTaskUiState.RUNNING
@@ -737,7 +742,7 @@ internal fun AgentScreen(
                     }
                 }
             }
-            if (busy && liveFrame != null) {
+            if (livePreviewActive && liveFrame != null) {
                 val frame = liveFrame!!
                 val modifier = Modifier
                     .align(Alignment.BottomEnd)

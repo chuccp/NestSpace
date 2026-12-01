@@ -59,4 +59,14 @@ class AssistantTaskUiTest {
         assertEquals(AssistantTaskPrimaryAction.PAUSE, controls.primaryAction)
         assertTrue(controls.canCancel)
     }
+
+    @Test
+    fun workerStatesKeepLivePreviewVisible() {
+        assertTrue(AssistantTaskUiState.RUNNING.keepsLivePreviewVisible)
+        assertTrue(AssistantTaskUiState.PAUSED.keepsLivePreviewVisible)
+        assertTrue(AssistantTaskUiState.NEEDS_ATTENTION.keepsLivePreviewVisible)
+        assertTrue(AssistantTaskUiState.CANCELLING.keepsLivePreviewVisible)
+        assertFalse(AssistantTaskUiState.WAITING.keepsLivePreviewVisible)
+        assertFalse(AssistantTaskUiState.FINISHED.keepsLivePreviewVisible)
+    }
 }

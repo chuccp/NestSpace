@@ -44,7 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.viewinterop.AndroidView
+import android.net.Uri
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import com.coke.nestspace.features.browser.BrowserSession
 import com.coke.nestspace.container.control.LivePreview
@@ -197,6 +201,8 @@ private fun BrowserPreview(url: String, modifier: Modifier = Modifier) {
                     settings.domStorageEnabled = true
                     settings.userAgentString = BrowserSession.MOBILE_USER_AGENT
                     settings.mediaPlaybackRequiresUserGesture = true
+                    settings.setSupportMultipleWindows(false)
+                    settings.javaScriptCanOpenWindowsAutomatically = false
                     settings.setSupportZoom(false)
                     settings.builtInZoomControls = false
                     settings.displayZoomControls = false
@@ -207,6 +213,26 @@ private fun BrowserPreview(url: String, modifier: Modifier = Modifier) {
                     isClickable = false
                     isFocusable = false
                     setBackgroundColor(android.graphics.Color.WHITE)
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean = request?.url?.isHttpOrHttps() != true
+
+                        @Suppress("DEPRECATION")
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            url: String?
+                        ): Boolean = !url.isHttpOrHttps()
+                    }
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onCreateWindow(
+                            view: WebView?,
+                            isDialog: Boolean,
+                            isUserGesture: Boolean,
+                            resultMsg: android.os.Message?
+                        ): Boolean = true
+                    }
                     pivotX = 0f
                     pivotY = 0f
                     webView = this
@@ -237,6 +263,14 @@ private fun BrowserPreview(url: String, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private fun Uri?.isHttpOrHttps(): Boolean {
+    val value = this?.scheme?.lowercase()
+    return value == "http" || value == "https"
+}
+
+private fun String?.isHttpOrHttps(): Boolean =
+    this?.let(Uri::parse)?.isHttpOrHttps() == true
 
 @Composable
 internal fun LivePreviewDialog(frame: LivePreview.Frame, onDismiss: () -> Unit) {

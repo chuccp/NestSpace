@@ -12,6 +12,16 @@ typealias AssistantTaskUiState = AgentTaskUiState
 typealias AssistantTaskPrimaryAction = AgentTaskPrimaryAction
 typealias AssistantTaskControls = AgentTaskControls
 
+internal val AssistantTaskUiState.keepsLivePreviewVisible: Boolean
+    get() = when (this) {
+        AssistantTaskUiState.RUNNING,
+        AssistantTaskUiState.PAUSED,
+        AssistantTaskUiState.NEEDS_ATTENTION,
+        AssistantTaskUiState.CANCELLING -> true
+        AssistantTaskUiState.WAITING,
+        AssistantTaskUiState.FINISHED -> false
+    }
+
 /**
  * Keeps detailed scheduler states out of the Compose layer. The task card
  * should have at most one primary action and one cancel action.
