@@ -9,6 +9,7 @@ import android.view.View
 import android.view.WindowManager
 import com.coke.nestspace.agent.AssistantTaskCoordinator
 import com.coke.nestspace.agent.task.OperationTaskRegistry
+import com.coke.nestspace.features.speech.AssistantSpeech
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -25,9 +26,12 @@ import kotlinx.coroutines.launch
         val dotParams = params ?: return
         val bounds = windowBounds(app, wm)
         val density = app.resources.displayMetrics.density
-        val width = (244 * density).toInt()
-        val height = (112 * density).toInt()
         val margin = (10 * density).toInt()
+        val width = minOf(
+            (300 * density).toInt(),
+            bounds.width() - margin * 2
+        )
+        val height = (112 * density).toInt()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -73,6 +77,13 @@ import kotlinx.coroutines.launch
             onRead = {
                 dismissToolsPanel()
                 openScreenReader(app)
+            },
+            speechActive = speechActive,
+            onStopSpeech = {
+                if (AssistantSpeech.activeKey.value != null) {
+                    AssistantSpeech.stop()
+                }
+                dismissToolsPanel()
             },
             onClose = ::dismissToolsPanel
         )
@@ -126,7 +137,7 @@ import kotlinx.coroutines.launch
         val wm = windowManager
         if (!isHidden() && app != null && wm != null) {
             revealDot(app, wm)
-            scheduleAutoDock(app, wm)
+            if (!speechActive) scheduleAutoDock(app, wm)
         }
         dotView?.visibility = if (isHidden()) View.GONE else View.VISIBLE
     }

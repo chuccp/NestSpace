@@ -1,5 +1,6 @@
 package com.coke.nestspace.features.assistant
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import com.coke.nestspace.core.i18n.AppLanguage
 import android.content.Context
@@ -28,6 +29,8 @@ internal class ToolsPanelView(
         onVoice: () -> Unit,
         onTasks: () -> Unit,
         onRead: () -> Unit,
+        speechActive: Boolean,
+        onStopSpeech: () -> Unit,
         onClose: () -> Unit
     ) : LinearLayout(context) {
 
@@ -37,6 +40,7 @@ internal class ToolsPanelView(
         private val primaryText = if (night) Color.WHITE else 0xFF1D1B20.toInt()
         private val secondaryText = if (night) 0xFFCAC4D0.toInt() else 0xFF625B71.toInt()
         private val tasksAction: ToolActionView
+        private val speechAction: ToolActionView
 
         init {
             orientation = VERTICAL
@@ -86,21 +90,35 @@ internal class ToolsPanelView(
                             onClick = onVoice
                         ),
                         LayoutParams(0, dp(56), 1f).apply {
-                            marginEnd = dp(4)
+                            marginEnd = dp(2)
+                        }
+                    )
+                    speechAction = ToolActionView(
+                        kind = ToolIcon.SPEECH,
+                        label = AppLanguage.tr("朗读", "TTS"),
+                        activeLabel = AppLanguage.tr("停止", "Stop"),
+                        onClick = onStopSpeech
+                    )
+                    speechAction.setSpeaking(speechActive)
+                    addView(
+                        speechAction,
+                        LayoutParams(0, dp(56), 1f).apply {
+                            marginStart = dp(2)
+                            marginEnd = dp(2)
                         }
                     )
                     tasksAction = ToolActionView(
                         kind = ToolIcon.TASKS,
                         label = AppLanguage.tr("任务", "Tasks"),
                         onClick = onTasks
-                    ).also {
-                        addView(
-                            it,
-                            LayoutParams(0, dp(56), 1f).apply {
-                                marginStart = dp(4)
-                            }
-                        )
-                    }
+                    )
+                    addView(
+                        tasksAction,
+                        LayoutParams(0, dp(56), 1f).apply {
+                            marginStart = dp(2)
+                            marginEnd = dp(2)
+                        }
+                    )
                     addView(
                         ToolActionView(
                             kind = ToolIcon.SCREEN,
@@ -108,7 +126,7 @@ internal class ToolsPanelView(
                             onClick = onRead
                         ),
                         LayoutParams(0, dp(56), 1f).apply {
-                            marginStart = dp(8)
+                            marginStart = dp(2)
                         }
                     )
                 },
@@ -122,28 +140,25 @@ internal class ToolsPanelView(
             tasksAction.badgeCount = count
         }
 
+        fun updateSpeechActive(active: Boolean) {
+            speechAction.setSpeaking(active)
+        }
+
         private inner class ToolActionView(
             private val kind: ToolIcon,
             private val label: String,
-            onClick: () -> Unit
+            onClick: () -> Unit,
+            private val activeLabel: String = label
         ) : View(context) {
             var badgeCount: Int = 0
                 set(value) {
                     field = value.coerceAtLeast(0)
-                    contentDescription = when (kind) {
-                        ToolIcon.VOICE ->
-                            AppLanguage.tr("打开语音助手", "Open voice assistant")
-                        ToolIcon.TASKS -> AppLanguage.tr(
-                            "查看任务，${field.coerceAtMost(99)} 个需要处理",
-                            "View tasks, ${field.coerceAtMost(99)} need attention"
-                        )
-                        ToolIcon.SCREEN -> AppLanguage.tr(
-                            "读取并理解当前屏幕",
-                            "Read and understand this screen"
-                        )
-                    }
+                    updateAccessibility()
                     invalidate()
                 }
+            private var speaking = false
+            private var speechPulse = 0f
+            private var speechAnimator: ValueAnimator? = null
 
             private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = accentColor
@@ -151,6 +166,12 @@ internal class ToolsPanelView(
                 strokeWidth = dp(2).toFloat()
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
+            }
+            private val speechWavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentColor
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f * density
+                strokeCap = Paint.Cap.ROUND
             }
             private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = accentColor
@@ -192,6 +213,71 @@ internal class ToolsPanelView(
                 badgeCount = 0
             }
 
+            fun setSpeaking(active: Boolean) {
+                if (kind != ToolIcon.SPEECH) return
+                speaking = active
+                isEnabled = active
+                iconPaint.alpha = if (active) 255 else 105
+                labelPaint.alpha = if (active) 255 else 135
+                if (active && isAttachedToWindow) {
+                    startSpeechAnimation()
+                } else {
+                    stopSpeechAnimation()
+                }
+                updateAccessibility()
+                invalidate()
+            }
+
+            private fun startSpeechAnimation() {
+                if (speechAnimator != null) return
+                speechAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 900L
+                    repeatCount = ValueAnimator.INFINITE
+                    repeatMode = ValueAnimator.REVERSE
+                    addUpdateListener {
+                        speechPulse = it.animatedValue as Float
+                        invalidate()
+                    }
+                    start()
+                }
+            }
+
+            private fun stopSpeechAnimation() {
+                speechAnimator?.cancel()
+                speechAnimator = null
+                speechPulse = 0f
+            }
+
+            override fun onAttachedToWindow() {
+                super.onAttachedToWindow()
+                if (speaking) startSpeechAnimation()
+            }
+
+            override fun onDetachedFromWindow() {
+                stopSpeechAnimation()
+                super.onDetachedFromWindow()
+            }
+
+            private fun updateAccessibility() {
+                contentDescription = when (kind) {
+                    ToolIcon.VOICE ->
+                        AppLanguage.tr("打开语音助手", "Open voice assistant")
+                    ToolIcon.SPEECH -> if (speaking) {
+                        AppLanguage.tr("停止朗读", "Stop reading aloud")
+                    } else {
+                        AppLanguage.tr("当前没有朗读", "Nothing is being read aloud")
+                    }
+                    ToolIcon.TASKS -> AppLanguage.tr(
+                        "查看任务，${badgeCount.coerceAtMost(99)} 个需要处理",
+                        "View tasks, ${badgeCount.coerceAtMost(99)} need attention"
+                    )
+                    ToolIcon.SCREEN -> AppLanguage.tr(
+                        "读取并理解当前屏幕",
+                        "Read and understand this screen"
+                    )
+                }
+            }
+
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 val centerX = width / 2f
@@ -203,6 +289,13 @@ internal class ToolsPanelView(
                         centerX,
                         centerY,
                         iconSize
+                    )
+                    ToolIcon.SPEECH -> drawSpeaker(
+                        canvas,
+                        centerX,
+                        centerY,
+                        iconSize,
+                        speaking
                     )
                     ToolIcon.TASKS -> {
                         drawTaskList(
@@ -221,7 +314,12 @@ internal class ToolsPanelView(
                     )
                 }
                 val baseline = height * 0.82f
-                canvas.drawText(label, centerX, baseline, labelPaint)
+                canvas.drawText(
+                    if (kind == ToolIcon.SPEECH && speaking) activeLabel else label,
+                    centerX,
+                    baseline,
+                    labelPaint
+                )
             }
 
             private fun drawMicrophone(
@@ -293,6 +391,59 @@ internal class ToolsPanelView(
                         lineEnd - index * size * 0.06f,
                         y,
                         iconPaint
+                    )
+                }
+            }
+
+            private fun drawSpeaker(
+                canvas: Canvas,
+                cx: Float,
+                cy: Float,
+                size: Float,
+                active: Boolean
+            ) {
+                val path = android.graphics.Path().apply {
+                    moveTo(cx - size * 0.34f, cy - size * 0.13f)
+                    lineTo(cx - size * 0.17f, cy - size * 0.13f)
+                    lineTo(cx + size * 0.04f, cy - size * 0.34f)
+                    lineTo(cx + size * 0.04f, cy + size * 0.34f)
+                    lineTo(cx - size * 0.17f, cy + size * 0.13f)
+                    lineTo(cx - size * 0.34f, cy + size * 0.13f)
+                    close()
+                }
+                canvas.drawPath(path, iconPaint)
+                canvas.drawArc(
+                    cx - size * 0.02f,
+                    cy - size * 0.20f,
+                    cx + size * 0.34f,
+                    cy + size * 0.20f,
+                    -55f,
+                    110f,
+                    false,
+                    iconPaint
+                )
+                if (active) {
+                    canvas.drawArc(
+                        cx - size * 0.02f,
+                        cy - size * 0.35f,
+                        cx + size * 0.50f,
+                        cy + size * 0.35f,
+                        -55f,
+                        110f,
+                        false,
+                        iconPaint
+                    )
+                    val pulseExpansion = size * 0.08f * speechPulse
+                    speechWavePaint.alpha = (70 + speechPulse * 150f).toInt()
+                    canvas.drawArc(
+                        cx - size * 0.02f - pulseExpansion,
+                        cy - size * 0.44f - pulseExpansion,
+                        cx + size * 0.62f + pulseExpansion,
+                        cy + size * 0.44f + pulseExpansion,
+                        -48f,
+                        96f,
+                        false,
+                        speechWavePaint
                     )
                 }
             }
@@ -371,7 +522,7 @@ internal class ToolsPanelView(
             }
         }
 
-        private enum class ToolIcon { VOICE, TASKS, SCREEN }
+        private enum class ToolIcon { VOICE, SPEECH, TASKS, SCREEN }
 
         private fun dp(value: Int): Int =
             TypedValue.applyDimension(

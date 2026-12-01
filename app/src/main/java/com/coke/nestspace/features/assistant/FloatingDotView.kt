@@ -1,5 +1,6 @@
 package com.coke.nestspace.features.assistant
 
+import android.animation.ValueAnimator
 import com.coke.nestspace.core.i18n.AppLanguage
 import android.content.Context
 import android.graphics.Canvas
@@ -26,16 +27,41 @@ internal class DotView(context: Context) : View(context) {
         var unreadTaskCount: Int = 0
             set(value) {
                 field = value.coerceAtLeast(0)
-                contentDescription = if (field > 0) {
-                    AppLanguage.tr(
-                        "AI 工具，${field.coerceAtMost(99)} 个后台任务已完成",
-                        "AI tools, ${field.coerceAtMost(99)} background tasks finished"
-                    )
-                } else {
-                    AppLanguage.tr("AI 工具", "AI tools")
-                }
+                updateContentDescription()
                 invalidate()
             }
+
+        var isSpeaking: Boolean = false
+            set(value) {
+                if (field == value) return
+                field = value
+                if (value) startSpeakingPulse() else stopSpeakingPulse()
+                updateContentDescription()
+                invalidate()
+            }
+
+        private fun updateContentDescription() {
+            contentDescription = when {
+                isSpeaking && unreadTaskCount > 0 -> AppLanguage.tr(
+                    "AI 工具正在朗读，${unreadTaskCount.coerceAtMost(99)} 个后台任务已完成",
+                    "AI tools are reading aloud; " +
+                        "${unreadTaskCount.coerceAtMost(99)} background tasks finished"
+                )
+                isSpeaking -> AppLanguage.tr(
+                    "AI 工具正在朗读，打开工具可停止",
+                    "AI tools are reading aloud; open tools to stop"
+                )
+                unreadTaskCount > 0 -> {
+                    AppLanguage.tr(
+                        "AI 工具，${unreadTaskCount.coerceAtMost(99)} 个后台任务已完成",
+                        "AI tools, ${unreadTaskCount.coerceAtMost(99)} background tasks finished"
+                    )
+                }
+                else -> {
+                    AppLanguage.tr("AI 工具", "AI tools")
+                }
+            }
+        }
 
         var onTap: (() -> Unit)? = null
         var onDrag: ((Float, Float) -> Unit)? = null
@@ -67,6 +93,8 @@ internal class DotView(context: Context) : View(context) {
         private var lastRawX = 0f
         private var lastRawY = 0f
         private var dragging = false
+        private var speakingPulse = 0f
+        private var speakingAnimator: ValueAnimator? = null
 
         init {
             isClickable = true
@@ -126,6 +154,36 @@ internal class DotView(context: Context) : View(context) {
             return true
         }
 
+        private fun startSpeakingPulse() {
+            if (speakingAnimator != null) return
+            speakingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1_050L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                addUpdateListener {
+                    speakingPulse = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        private fun stopSpeakingPulse() {
+            speakingAnimator?.cancel()
+            speakingAnimator = null
+            speakingPulse = 0f
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (isSpeaking) startSpeakingPulse()
+        }
+
+        override fun onDetachedFromWindow() {
+            stopSpeakingPulse()
+            super.onDetachedFromWindow()
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f
@@ -139,16 +197,20 @@ internal class DotView(context: Context) : View(context) {
                 cy + side / 2f
             )
 
-            glowPaint.color = ColorUtils.setAlphaComponent(dotColor, 60)
+            glowPaint.color = ColorUtils.setAlphaComponent(
+                dotColor,
+                60 + (speakingPulse * 75f).toInt()
+            )
+            val glowExpansion = (3f + speakingPulse * 3f) * density
             canvas.drawRoundRect(
                 RectF(
-                    bounds.left - 3f * density,
-                    bounds.top - 3f * density,
-                    bounds.right + 3f * density,
-                    bounds.bottom + 3f * density
+                    bounds.left - glowExpansion,
+                    bounds.top - glowExpansion,
+                    bounds.right + glowExpansion,
+                    bounds.bottom + glowExpansion
                 ),
-                corner + 3f * density,
-                corner + 3f * density,
+                corner + glowExpansion,
+                corner + glowExpansion,
                 glowPaint
             )
 
@@ -168,6 +230,17 @@ internal class DotView(context: Context) : View(context) {
             fillPaint.shader = null
 
             iconPaint.strokeWidth = side * 0.055f
+            if (isSpeaking) {
+                drawSpeaker(canvas, cx, cy, side)
+            } else {
+                drawToolGrid(canvas, cx, cy, side)
+            }
+            if (unreadTaskCount > 0) {
+                drawUnreadBadge(canvas, bounds)
+            }
+        }
+
+        private fun drawToolGrid(canvas: Canvas, cx: Float, cy: Float, side: Float) {
             val offset = side * 0.17f
             val itemSide = side * 0.19f
             listOf(
@@ -188,31 +261,73 @@ internal class DotView(context: Context) : View(context) {
                     iconPaint
                 )
             }
-            if (unreadTaskCount > 0) {
-                val label = if (unreadTaskCount > 99) "99+" else unreadTaskCount.toString()
-                badgeTextPaint.textSize =
-                    if (label.length >= 2) 8f * density else 10f * density
-                val badgeHeight = 18f * density
-                val badgeWidth = maxOf(
-                    badgeHeight,
-                    badgeTextPaint.measureText(label) + 8f * density
-                )
-                val left = bounds.left + 1f * density
-                val top = bounds.top + 1f * density
-                canvas.drawRoundRect(
-                    RectF(left, top, left + badgeWidth, top + badgeHeight),
-                    badgeHeight / 2f,
-                    badgeHeight / 2f,
-                    badgePaint
-                )
-                val baseline = top + badgeHeight / 2f -
-                    (badgeTextPaint.ascent() + badgeTextPaint.descent()) / 2f
-                canvas.drawText(
-                    label,
-                    left + badgeWidth / 2f,
-                    baseline,
-                    badgeTextPaint
-                )
+        }
+
+        private fun drawSpeaker(canvas: Canvas, cx: Float, cy: Float, side: Float) {
+            val bodyLeft = cx - side * 0.27f
+            val bodyRight = cx - side * 0.10f
+            val bodyTop = cy - side * 0.12f
+            val bodyBottom = cy + side * 0.12f
+            canvas.drawRoundRect(
+                RectF(bodyLeft, bodyTop, bodyRight, bodyBottom),
+                side * 0.035f,
+                side * 0.035f,
+                iconPaint
+            )
+            val cone = android.graphics.Path().apply {
+                moveTo(bodyRight, bodyTop)
+                lineTo(cx + side * 0.06f, cy - side * 0.31f)
+                lineTo(cx + side * 0.06f, cy + side * 0.31f)
+                lineTo(bodyRight, bodyBottom)
+                close()
             }
+            canvas.drawPath(cone, iconPaint)
+            canvas.drawArc(
+                cx - side * 0.01f,
+                cy - side * 0.18f,
+                cx + side * 0.30f,
+                cy + side * 0.18f,
+                -55f,
+                110f,
+                false,
+                iconPaint
+            )
+            canvas.drawArc(
+                cx - side * 0.01f,
+                cy - side * 0.31f,
+                cx + side * 0.45f,
+                cy + side * 0.31f,
+                -55f,
+                110f,
+                false,
+                iconPaint
+            )
+        }
+
+        private fun drawUnreadBadge(canvas: Canvas, bounds: RectF) {
+            val label = if (unreadTaskCount > 99) "99+" else unreadTaskCount.toString()
+            badgeTextPaint.textSize =
+                if (label.length >= 2) 8f * density else 10f * density
+            val badgeHeight = 18f * density
+            val badgeWidth = maxOf(
+                badgeHeight,
+                badgeTextPaint.measureText(label) + 8f * density
+            )
+            val left = bounds.left + 1f * density
+            val top = bounds.top + 1f * density
+            canvas.drawRoundRect(
+                RectF(left, top, left + badgeWidth, top + badgeHeight),
+                badgeHeight / 2f,
+                badgeHeight / 2f,
+                badgePaint
+            )
+            val baseline = top + badgeHeight / 2f -
+                (badgeTextPaint.ascent() + badgeTextPaint.descent()) / 2f
+            canvas.drawText(
+                label,
+                left + badgeWidth / 2f,
+                baseline,
+                badgeTextPaint
+            )
         }
     }

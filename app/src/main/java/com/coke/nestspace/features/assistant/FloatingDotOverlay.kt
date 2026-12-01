@@ -18,11 +18,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.coke.nestspace.container.identity.HostIdentity
+import com.coke.nestspace.features.speech.AssistantSpeech
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /**
  * iPhone assistive-touch style AI dot.
@@ -44,6 +47,9 @@ object FloatingDotOverlay {
     internal var params: WindowManager.LayoutParams? = null
     internal var toolsView: ToolsPanelView? = null
     internal var toolsTaskJob: Job? = null
+    internal var speechStateJob: Job? = null
+    @Volatile
+    internal var speechActive = false
     internal var readerView: ReaderPanelView? = null
     internal var readerTaskJob: Job? = null
     internal var readerSpeechJob: Job? = null
@@ -86,6 +92,7 @@ object FloatingDotOverlay {
         }
         registerModeReceiver(app)
         registerConfigurationCallbacks(app)
+        observeSpeechState()
         if (dotView == null) {
             createView(app, config)
         } else {
@@ -308,6 +315,27 @@ object FloatingDotOverlay {
         runCatching { app.unregisterComponentCallbacks(callbacks) }
     }
 
+    private fun observeSpeechState() {
+        if (speechStateJob?.isActive == true) return
+        speechStateJob = toolsScope.launch {
+            AssistantSpeech.activeKey.collectLatest { key ->
+                val wasSpeaking = speechActive
+                speechActive = key != null
+                dotView?.isSpeaking = speechActive
+                toolsView?.updateSpeechActive(speechActive)
+                if (wasSpeaking == speechActive) return@collectLatest
+                val app = appContext
+                val wm = windowManager
+                if (speechActive) {
+                    cancelAutoDock()
+                    if (app != null && wm != null) revealDot(app, wm)
+                } else if (!isHidden() && app != null && wm != null) {
+                    scheduleAutoDock(app, wm)
+                }
+            }
+        }
+    }
+
     private fun cancelPendingHostMode() {
         pendingHostMode?.let { handler.removeCallbacks(it) }
         pendingHostMode = null
@@ -428,7 +456,7 @@ object FloatingDotOverlay {
                     layoutParams.y,
                     docked = !edgeRevealed
                 )
-                if (edgeRevealed) scheduleAutoDock(app, wm)
+                if (edgeRevealed && !speechActive) scheduleAutoDock(app, wm)
             }
         }
 
@@ -441,9 +469,14 @@ object FloatingDotOverlay {
         windowManager = wm
         dotView = view
         view.unreadTaskCount = unreadTaskCount
+        view.isSpeaking = speechActive
         params = layoutParams
         lastWindowHeight = bounds.height()
-        if (edgeRevealed) scheduleAutoDock(app, wm)
+        if (speechActive) {
+            revealDot(app, wm)
+        } else if (edgeRevealed) {
+            scheduleAutoDock(app, wm)
+        }
     }
 
     internal fun openAssistant(app: Context) {

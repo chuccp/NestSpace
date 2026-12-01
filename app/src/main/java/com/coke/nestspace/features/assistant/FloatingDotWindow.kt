@@ -141,6 +141,8 @@ import kotlin.math.roundToInt
             unregisterModeReceiver(it)
             unregisterConfigurationCallbacks(it)
         }
+        speechStateJob?.cancel()
+        speechStateJob = null
         cancelAutoDock()
         dismissToolsPanel()
         dismissReaderPanel()
