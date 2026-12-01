@@ -47,7 +47,7 @@
 | [插件编写指南](plugin-authoring.md) | 从创建源码插件到 Manifest、Java API、声明式设置、Host API、运行时代理、调试和发布 |
 | [整体性能审计与修改建议](https://github.com/chuccp/NestSpace/blob/main/docs/performance-audit-and-improvement-plan.md) | 容器启动、Hook、进程池、截图和 target 热路径的性能优化路线 |
 | [MCP 工具参考](mcp-tools.md) | 全部 MCP 工具和参数 |
-| [AI 助手任务与子 Agent 编排设计](https://github.com/chuccp/NestSpace/blob/main/docs/assistant-task-orchestration.md) | 主代理、任务队列、暂停/取消、后台执行、主代理交接、可靠性与故障恢复设计 |
+| [AI 助手任务与 Worker 编排设计](https://github.com/chuccp/NestSpace/blob/main/docs/assistant-task-orchestration.md) | 主代理、Worker 队列、暂停/取消、后台执行、主代理交接、可靠性与故障恢复设计 |
 | [后台 Agent 与持久化会话实现方案](background-agent-session-implementation.md) | 主 Agent/读屏 Agent 后台运行、默认会话恢复、前台服务和进程恢复 |
 | [App / 网站知识包](knowledge-packs.md) | 知识包的格式、匹配和新增方法 |
 | [从源码构建](building.md) | 环境要求、构建命令和 CI |
@@ -60,7 +60,7 @@
 - 文档中的「空间设置」指桌面上的「空间设置」图标。
 - 空间设置首页保留常用入口，下方按「应用与容器」「AI 助手」「系统与网络」分类；较少使用的功能放在分类的第三层。
 - 「导入应用」会把宿主已安装的 APK 安装到虚拟空间，不再创建系统应用快捷方式。
-- 本地 AI 助手默认在镜像小窗中操作虚拟应用，后台和可见模式通过 `display_mode` 显式选择；模型配置和浏览器行为以当前应用界面为准。
+- 信息任务和 Worker 默认在 AI 助手页内的无头小窗中运行；纯观看或辅助打开应用由主 Agent 大屏处理，Worker、读屏 Agent 和远程 MCP 不得进入大屏。模型配置和浏览器行为以当前应用界面为准。
 - NestSpace 是实验性项目，主要用于验证 AI 能力，不保证所安装 App 的兼容性和安全性；同时运行数量也有边界，详见[架构与限制](architecture.md)。
 
 ## License

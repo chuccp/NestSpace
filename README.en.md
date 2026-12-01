@@ -45,7 +45,7 @@ Android 7.0 (API 24) or later is required. Android 7.1, 15, 16, and 17 are part 
 4. Open **Plugin Center** to install or manage `.nest` plugins.
 5. Use **MCP control service** to drive NestSpace from a computer.
 
-The AI assistant does not include a fallback rule Agent. When no model is configured, it shows a configuration entry and does not execute commands or tool calls. Assistant-controlled apps use the mirror by default; `hand_to_user` transfers an app to the user for login, CAPTCHA, payment, or approval.
+The AI assistant does not include a fallback rule Agent. When no model is configured, it shows a configuration entry and does not execute commands or tool calls. Information gathering uses headless Workers with an in-app preview, while a main Agent request to open an app for direct viewing may use full screen. Workers, the screen-reader Agent, and remote MCP calls stay headless; `hand_to_user` transfers an app to the user for login, CAPTCHA, payment, or approval.
 
 ## Build
 

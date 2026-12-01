@@ -105,6 +105,19 @@ By default, a single conversation turn can make at most 128 tool calls. For comp
 
 The assistant is fixed to "virtual space 1". Confirm that the app is installed and launched and is not occupied by another instance.
 
+### A Worker or browser opens full screen unexpectedly
+
+- Information tasks must remain headless and show only the in-app assistant preview.
+- A main Agent request that directly opens an app for viewing may correctly use full screen.
+- Workers, the screen-reader Agent, and remote MCP calls must never request full-screen app presentation.
+- If the assistant preview opens the system browser, PiP, or another foreground app, record the task ID and tool trace.
+
+### Speech continues after opening another app
+
+- While TTS is active, the floating dot expands and shows an animated speaker.
+- Open the floating tools and tap the highlighted **Stop** speaker action.
+- A gray speaker means that no current speech can be stopped.
+
 ### No voice recognition result
 
 - Grant recording permission.

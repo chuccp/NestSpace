@@ -83,7 +83,9 @@ Tap **AI assistant** on the desktop:
 
 - If no model is configured, the assistant shows a disconnected state and a configuration button; it does not execute commands or tool calls until setup is complete.
 - After configuring a Claude-compatible or OpenAI-compatible endpoint in **Space settings → Model settings**, the assistant can perform more complex multi-step tasks. Replies are displayed as streaming text, and tool calls appear as expandable cards.
-- Assistant-controlled virtual apps use the mirror by default. `background` and `visible` modes are selected through `display_mode`; `hand_to_user` transfers the current app to you for login, CAPTCHA, payment, or approval.
+- Information gathering and background app work use a headless Worker and keep a live preview visible inside the assistant page. Pure viewing/use requests, such as opening Bilibili to watch a video, are handled by the main Agent in full screen.
+- Workers, the screen-reader Agent, and remote MCP callers cannot request full-screen apps. `hand_to_user` transfers the current app to you for login, CAPTCHA, payment, or approval.
+- Re-entering the assistant shows the latest message in the active main session. While TTS is active, use the animated speaker in the floating tools to stop current and queued speech.
 - When a conversation ends, the assistant automatically organizes memories; successful multi-step tasks can be drafted into skills automatically. Facts and preferences take effect directly; reusable procedures take effect directly under Standard permissions and are confirmed in the chat first under Strict permissions. Automatically drafted skills are disabled by default and must be enabled manually.
 
 For details, see [AI assistant](assistant.md).

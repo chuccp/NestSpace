@@ -5,8 +5,8 @@ NestSpace includes a multi-tab browser built on WebView, with a **Browser** entr
 ## Opening the browser
 
 - **Browser** on the desktop.
-- The AI assistant calls `browser_open` to open the visible browser (`headless=false`).
-- By default, the assistant opens **headless tabs**, which you can see and take over from the tab bar of the visible browser.
+- Local assistant and Worker calls to `browser_open` always use **headless tabs**, even when `headless=false` is supplied. Their query progress appears only in the in-app AI assistant preview.
+- A remote MCP client may explicitly request the visible browser; you can also open it from the desktop and take over headless tabs.
 
 ## Tabs
 
@@ -28,6 +28,8 @@ When the assistant calls `browser_open`, `headless=true` is the default:
 
 - Pages load in the background without taking up the foreground;
 - The assistant can use `tab_id` to read, click, and navigate multiple pages separately;
+- The preview remains visible while a Worker is still querying, even if the main Agent is idle;
+- The preview stays inside the AI assistant page and does not open the system browser or jump in front of another app;
 - When the user needs to handle a CAPTCHA or sign in, the assistant can call `browser_hand_to_user` to switch the page to the visible browser.
 
 ## Downloads

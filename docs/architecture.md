@@ -69,9 +69,9 @@ NestSpace 由四部分组成：
 
 ## 控制与 Agent
 
-- **本地 AI 助手**：支持 Claude 兼容和 OpenAI 兼容接口，通过 `space_*`、`ui_*`、`browser_*` 工具操作 `virtual-1` 空间。助手控制的应用默认使用镜像小窗，只有显式选择可见模式或调用 `hand_to_user` 把应用交还用户时才进入前台。
+- **本地 AI 助手**：支持 Claude 兼容和 OpenAI 兼容接口，通过 `space_*`、`ui_*`、`browser_*` 工具操作 `virtual-1` 空间。信息任务由无头 Worker 执行并在助手页显示小窗；只有主 Agent 的直接观看/辅助打开任务可进入大屏，Worker、读屏 Agent 和远程 MCP 始终无头。
 - **远程 MCP**：内置 Streamable HTTP Server，默认只监听 `127.0.0.1`，可显式开启局域网监听；支持多客户端会话、SSE 心跳和 DELETE 会话。
-- **异步任务**：应用操作、浏览器导航和下载统一进入任务中心，支持 `task_status`、`task_wait`、`task_cancel` 和 `task_list`；MCP 启动应用或助手任务时可选择 `background`、`mirror` 或 `visible`。
+- **异步任务**：应用操作、浏览器导航和下载统一进入任务中心，支持 `task_status`、`task_wait`、`task_cancel` 和 `task_list`；MCP 传入的 `visible` 会安全回退为无头。
 - **外部 MCP 工具**：本地助手可以连接外部 MCP Server，工具名以 `mcp_<id>_` 前缀隔离，不暴露给远程客户端。
 - **浏览器**：内置多标签 WebView，无头标签由 Agent 创建，可被可见浏览器接管；网页弹窗、外部回退链接和下载页不会交给系统浏览器。
 - **插件平台**：插件可以扩展 Agent 提示、问答、模型请求、工具和工具展示，也可以提供

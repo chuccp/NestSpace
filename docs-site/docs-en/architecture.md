@@ -61,9 +61,9 @@ The process pool is managed automatically by default and has a maximum of 16 slo
 
 ## Control and Agent
 
-- **Local AI assistant**: Supports Claude-compatible and OpenAI-compatible endpoints and operates the `virtual-1` space through `space_*`, `ui_*`, and `browser_*` tools. Assistant-controlled apps stay in the mirror by default; only an explicit visible mode or `hand_to_user` brings one to the foreground.
+- **Local AI assistant**: Supports Claude-compatible and OpenAI-compatible endpoints and operates the `virtual-1` space through `space_*`, `ui_*`, and `browser_*` tools. Information tasks run in headless Workers with an in-app preview; only a main Agent request to open an app for direct viewing may use full screen. Workers, the screen-reader Agent, and remote MCP stay headless.
 - **Remote MCP**: A built-in Streamable HTTP Server that listens only on `127.0.0.1` by default, with LAN listening available when explicitly enabled; supports multi-client sessions, SSE heartbeats, and DELETE sessions.
-- **Async tasks**: App operations, browser navigation, and downloads use the task journal and expose `task_list`, `task_status`, `task_wait`, and `task_cancel`. MCP launches can select `background`, `mirror`, or `visible`.
+- **Async tasks**: App operations, browser navigation, and downloads use the task journal and expose `task_list`, `task_status`, `task_wait`, and `task_cancel`. A `visible` request from remote MCP safely falls back to headless.
 - **External MCP tools**: The local assistant can connect to external MCP Servers; tool names are isolated with an `mcp_<id>_` prefix and are not exposed to remote clients.
 - **Browser**: A built-in multi-tab WebView; headless tabs are created by the Agent and can be taken over by the visible browser; downloads, uploads, and the proxy are shared with the container tools.
 

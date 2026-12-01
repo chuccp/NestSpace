@@ -61,9 +61,9 @@ NestSpace 由四部分組成：
 
 ## 控制與 Agent
 
-- **本機 AI 助手**：支援 Claude 相容和 OpenAI 相容介面，透過 `space_*`、`ui_*`、`browser_*` 工具操作 `virtual-1` 空間。助手控制的應用程式預設留在鏡像中，只有明確選擇可見模式或呼叫 `hand_to_user` 時才進入前景。
+- **本機 AI 助手**：支援 Claude 相容和 OpenAI 相容介面，透過 `space_*`、`ui_*`、`browser_*` 工具操作 `virtual-1` 空間。資訊任務由無頭 Worker 執行並在 AI 助手頁面顯示小窗；只有主 Agent 直接開啟應用程式觀看的任務可使用全螢幕，Worker、讀屏 Agent 與遠端 MCP 一律保持無頭。
 - **遠端 MCP**：內建 Streamable HTTP Server，預設只監聽 `127.0.0.1`，可明確開啟區域網路監聽；支援多用戶端工作階段、SSE 心跳和 DELETE 工作階段。
-- **非同步任務**：應用程式操作、瀏覽器導覽和下載由任務日誌管理，提供 `task_list`、`task_status`、`task_wait` 和 `task_cancel`。MCP 啟動可選擇 `background`、`mirror` 或 `visible`。
+- **非同步任務**：應用程式操作、瀏覽器導覽和下載由任務日誌管理，提供 `task_list`、`task_status`、`task_wait` 和 `task_cancel`。遠端 MCP 的 `visible` 要求會安全回退為無頭。
 - **外部 MCP 工具**：本機助手可以連接外部 MCP Server，工具名稱以 `mcp_<id>_` 前綴隔離，不暴露給遠端用戶端。
 - **瀏覽器**：內建多分頁 WebView，無頭分頁由 Agent 建立，可被可見瀏覽器接管；下載、上傳和代理與容器工具共用。
 

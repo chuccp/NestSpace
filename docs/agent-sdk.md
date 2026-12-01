@@ -368,6 +368,8 @@ interface AgentCapability {
 
 SDK 只定义请求、任务快照和状态；App 的
 `NestSpaceAgentTaskController` 把它适配到现有 `AssistantTaskCoordinator`。
+业务配置应把信息获取、后台页面操作和多步骤任务交给 Worker；纯观看或辅助打开应用由
+顶层主 Agent 直接执行，Worker、读屏 Agent 和远程 MCP 的 App 展示始终限制为无头。
 
 `AgentLaneScheduler` 提供每车道 FIFO 和单活动任务约束：
 

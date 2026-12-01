@@ -131,12 +131,12 @@ When a task is due, it runs in the original conversation and sends a result noti
 
 Tests the Agent with real tasks and records the tool trace and results of each run. After a successful run, you can save the flow as a replay and run it again later.
 
-### Child runs
+### Worker runs
 
-View child Agents created by `spawn_agent`:
+View asynchronous Workers created by `spawn_agent`:
 
 - Status and results;
-- Stop a running child task;
+- Pause, resume, or stop a running Worker;
 - Results are treated as untrusted data and are only used as reference for the main Agent.
 
 ### Token usage
@@ -167,7 +167,7 @@ The categories that can require confirmation include installation, permissions, 
 - Adjust its position;
 - Switch offline speech-model download lines, and download or delete models.
 
-The first time you enable it, you must grant the "Display over other apps" permission. The Floating dot is a shortcut to the voice assistant. For details, see [AI assistant](assistant.md).
+The first time you enable it, you must grant the "Display over other apps" permission. The floating tools provide voice input, TTS control, the task center, and the independent screen reader. While TTS is active, the Floating dot shows an animated speaker; tap the highlighted speaker action to stop current and queued speech. A gray speaker means nothing is currently being read aloud. For details, see [AI assistant](assistant.md).
 
 ### MCP control service
 

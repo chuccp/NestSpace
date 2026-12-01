@@ -10,7 +10,7 @@ The AI assistant can observe virtual apps in NestSpace, tap the interface, enter
 - The Floating dot at the bottom of the screen (once enabled).
 - Voice assistant: Tap the circle on the Floating dot.
 
-The desktop assistant and the voice assistant share the same conversation history, so you can keep asking follow-up questions.
+The desktop assistant and the voice assistant use the same persistent agent sessions, so you can keep asking follow-up questions. Re-entering or resuming the assistant opens the latest message in the active main session; drag upward to load older pages.
 
 ## Model required
 
@@ -46,19 +46,25 @@ Common compatible endpoints provide presets that fill Base URL and model automat
 
 Plugin model providers use `plugin://<provider-id>` as the Base URL and the model ID returned by the plugin. Their API Key field may be left empty because the plugin owns the upstream credentials.
 
+When TTS is enabled, a speaker icon and pulse appear on the floating dot while speech is playing. Open the floating tools and tap the highlighted **Stop** speaker action to stop the current and queued speech. The speaker action is disabled when nothing is being read aloud, and remains available after leaving the assistant or opening another app.
+
 The system prompt is a global setting, available under **Space settings → System prompt**, and is shared by all models. At runtime, the current time, memories, skill index, and tool rules are also appended automatically.
 
 ## Application display modes
 
-Local assistant launches and in-app actions use a headless mirror by default. The assistant page shows a square mirror window while it operates the app. Call `hand_to_user` when login, CAPTCHA, payment, permission approval, or another user-only decision is required. If the task remains idle for 10 seconds after it finishes, the mirror and target process close together.
+Information gathering, page reading, and background app work are delegated to a headless Worker. A main Agent's request to open an app for direct viewing or use, such as opening Bilibili to watch a video, runs directly in full screen. Workers, the screen-reader Agent, and remote MCP callers cannot request full-screen app presentation.
 
-MCP callers and assistant task tools can choose:
+While a Worker is running, the assistant page keeps its live square preview visible even when the main Agent is idle. The preview belongs only to the assistant page and does not open the system browser, system PiP, or another app in front.
+
+Call `hand_to_user` when login, CAPTCHA, payment, permission approval, or another user-only decision is required.
+
+Remote MCP callers may pass `display_mode`, but app presentation remains headless:
 
 - `background`: headless with no app or mirror window;
 - `mirror`: headless with the square mirror window;
-- `visible`: open the app normally.
+- `visible`: safely falls back to headless for remote MCP. Only direct user operation or a main Agent viewing task can use full screen.
 
-Only one managed mirror is retained at a time. Assistant-controlled apps stay in the mirror unless visible mode or `hand_to_user` is explicitly requested.
+Only one managed mirror is retained at a time. A main Agent full-screen viewing app remains full screen during later `ui_*` actions instead of being demoted to the mirror.
 
 ## Chat interface
 
@@ -69,6 +75,7 @@ Only one managed mirror is retained at a time. Assistant-controlled apps stay in
 - Browser downloads show progress, speed, and remaining time in the conversation and task center.
 - You can start a new conversation and return to the welcome page and quick task cards.
 - **History** opens saved runs that can be restored or deleted.
+- Re-entering or resuming the assistant opens the latest message in the active main session.
 
 ![Assistant performing a multi-step task](screenshots/assistant-task.jpg)
 
@@ -94,7 +101,7 @@ The assistant can use:
 - `browser_*`: Open tabs, read pages, click, download, upload, and hand to user;
 - `task_list` / `task_status` / `task_wait` / `task_cancel`: Inspect, wait for, and cancel asynchronous tasks;
 - `poll_tool`: Poll an external source or UI text that has no internal task event;
-- `spawn_agent`: Hand read-only subtasks to a child Agent;
+- `spawn_agent`: Start an asynchronous Worker for information gathering or background app work;
 - `schedule_task`: Create scheduled tasks.
 
 Remote MCP settings tools and assistant bridge tools are not exposed to the assistant itself, avoiding recursive calls and prompt injection.
@@ -165,6 +172,8 @@ One-time, daily, weekly, and fixed-interval schedules are supported. When a task
 
 The text input box is hidden by default; tap the keyboard icon in the lower-left corner to switch to text input.
 
+While text-to-speech is active, the floating dot expands and shows an animated speaker. Open the floating tools and use the highlighted speaker action to stop current and queued speech.
+
 ### Offline speech models
 
 - Uses Vosk for local recognition; audio never leaves the device.
@@ -174,16 +183,19 @@ The text input box is hidden by default; tap the keyboard icon in the lower-left
 - After download, the model is loaded in the background and preloaded automatically on the next start.
 - Supports two small models: Chinese and English.
 
-## Child Agents
+## Workers and the screen-reader Agent
 
-`spawn_agent` can hand a self-contained subtask to a read-only child Agent:
+`spawn_agent` creates an asynchronous Worker and immediately returns a `task_id`:
 
-- 15 steps by default, up to 40 steps;
-- It can only observe containers and browse web pages; it cannot tap, input, launch apps, install apps, or create further child tasks;
-- Results are kept to 4000 characters by default, up to 8000 characters;
-- Results are returned to the main Agent as untrusted data.
+- The Worker inherits the current model's maximum tool rounds and runs independently;
+- Information gathering, multi-step, long-running, and background UI-mutating work should use a Worker;
+- Pure viewing/use tasks such as opening an app to watch a video are handled directly by the main Agent and are not delegated;
+- Workers are queued and cannot start another Worker; results are returned as untrusted data;
+- Worker and browser previews stay visible while the Worker runs, even if the main Agent is idle.
 
-View and stop runs in **Space settings → Child runs**.
+The screen-reader Agent is another independent top-level Agent, parallel to the main Agent. It reads and explains the current screen but does not tap, type, or navigate. It can ask a Worker to perform a user-confirmed long-running operation.
+
+View task state, progress, pause/resume/cancel controls, and Worker details in the assistant task center.
 
 ## Plugin extensions
 
